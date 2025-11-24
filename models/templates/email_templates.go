@@ -1,4 +1,4 @@
-package models
+package templates
 
 const ResetPasswordEmailTemplate = `<!DOCTYPE html>
 <html lang="en">

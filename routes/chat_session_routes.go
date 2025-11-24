@@ -1,0 +1,17 @@
+package routes
+
+import (
+	"github.com/dimmig/api/handlers"
+	"github.com/gin-gonic/gin"
+)
+
+func ChatSessionRoutes(rg *gin.RouterGroup, chatHandler *handlers.ChatSessionHandler) {
+	rg.POST("", chatHandler.Create)
+	rg.GET("", chatHandler.ListByUser)
+	rg.GET("/:chat_session_id", chatHandler.Get)
+	rg.DELETE("/:chat_session_id", chatHandler.Delete)
+
+	// MESSAGES
+	rg.POST("/message", chatHandler.AddMessage)
+	rg.GET("/:chat_session_id/messages", chatHandler.ListMessages)
+}

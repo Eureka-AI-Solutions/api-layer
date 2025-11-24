@@ -36,6 +36,8 @@ func main() {
 		err := migrator.MigrateAll(ctx,
 			&models.User{},
 			&models.Document{},
+			&models.ChatSession{},
+			&models.Message{},
 		)
 		if err != nil {
 			log.Fatalf("Failed to run migrations: %v", err)
@@ -49,15 +51,20 @@ func main() {
 
 	userRepo := repo.NewUserRepo(db)
 	documentsRepo := repo.NewDocumentsRepo(db)
+	chatSessionRepo := repo.NewChatSessionRepo(db)
+	chatMessageRepo := repo.NewChatMessageRepo(db)
 
 	emailService := services.NewEmailService(viper.GetString("RESEND_API"))
 	userService := services.NewUserService(userRepo)
 	authService := services.NewAuthService(userRepo, emailService)
 	documentsService := services.NewDocumentsService(documentsRepo, gcsClient)
+	chatSessionService := services.NewChatSessionService(chatSessionRepo, chatMessageRepo)
+	chatMessageService := services.NewChatMessageService(chatMessageRepo, chatSessionRepo)
 
 	authHandler := handlers.NewAuthHandler(authService, userService)
 	userHandler := handlers.NewUserHandler(userService)
 	documentsHandler := handlers.NewDocumentsHandler(documentsService)
+	chatSessionHandler := handlers.NewChatSessionHandler(chatSessionService, chatMessageService)
 
 	r := gin.Default()
 	r.Use(cors.New(cors.Config{
@@ -79,6 +86,10 @@ func main() {
 	documentsGroup := apiV1.Group("/documents")
 	documentsGroup.Use(middleware.AuthMiddleware())
 	routes.DocumentRoutes(documentsGroup, documentsHandler)
+
+	chatSessionsGroup := apiV1.Group("/chat")
+	chatSessionsGroup.Use(middleware.AuthMiddleware())
+	routes.ChatSessionRoutes(chatSessionsGroup, chatSessionHandler)
 
 	r.Run(":8080")
 

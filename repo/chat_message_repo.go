@@ -1,0 +1,49 @@
+package repo
+
+import (
+	"context"
+	"github.com/dimmig/api/models"
+	"github.com/uptrace/bun"
+)
+
+type ChatMessageRepo struct {
+	db *bun.DB
+}
+
+func NewChatMessageRepo(db *bun.DB) *ChatMessageRepo {
+	return &ChatMessageRepo{db: db}
+}
+
+func (r *ChatMessageRepo) Create(ctx context.Context, chatMessage *models.Message) error {
+	_, err := r.db.NewInsert().
+		Model(chatMessage).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *ChatMessageRepo) GetByChatSessionID(ctx context.Context, chatSessionID string) ([]*models.Message, error) {
+	var messages []*models.Message
+	err := r.db.NewSelect().
+		Model(&messages).
+		Where("session_id = ?", chatSessionID).
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return messages, nil
+}
+
+func (r *ChatMessageRepo) DeleteByChatSessionID(ctx context.Context, chatSessionID string) error {
+	_, err := r.db.NewDelete().
+		Model(&models.Message{}).
+		Where("session_id = ?", chatSessionID).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	return nil
+}

@@ -38,3 +38,15 @@ type DocumentServiceInterface interface {
 	GetDocumentSignedURL(ctx context.Context, documentID string) (*string, error)
 	GetDocumentDetails(ctx context.Context, documentID string) (*models.Document, error)
 }
+
+type ChatSessionServiceInterface interface {
+	CreateChatSession(ctx context.Context, req *requests.CreateChatSessionRequest) error
+	GetChatSession(ctx context.Context, id string) (*models.ChatSession, error)
+	DeleteChatSessionAndMessages(ctx context.Context, id string) error
+	ListChatSessionsByUserID(ctx context.Context, userID string) ([]*models.ChatSession, error)
+}
+
+type ChatMessageServiceInterface interface {
+	CreateChatMessage(ctx context.Context, chatMessage *requests.AddChatMessageRequest) (*responses.AddChatMessageResponse, error)
+	GetMessagesByChatSessionID(ctx context.Context, chatSessionID string) ([]*models.Message, error)
+}

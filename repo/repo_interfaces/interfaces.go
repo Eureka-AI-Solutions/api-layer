@@ -20,3 +20,17 @@ type DocumentsInterface interface {
 	GetByUserID(ctx context.Context, userID string) ([]*models.Document, error)
 	Delete(ctx context.Context, id string) error
 }
+
+type ChatSessionInterface interface {
+	Create(ctx context.Context, chat *models.ChatSession) error
+	GetByID(ctx context.Context, id string) (*models.ChatSession, error)
+	Update(ctx context.Context, chat *models.ChatSession) error
+	Delete(ctx context.Context, id string) error
+	GetByUserID(ctx context.Context, userID string) ([]*models.ChatSession, error)
+}
+
+type ChatMessageInterface interface {
+	Create(ctx context.Context, chatMessage *models.Message) error
+	GetByChatSessionID(ctx context.Context, chatSessionID string) ([]*models.Message, error)
+	DeleteByChatSessionID(ctx context.Context, chatSessionID string) error
+}

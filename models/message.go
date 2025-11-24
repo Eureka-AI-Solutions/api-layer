@@ -1,0 +1,19 @@
+package models
+
+import (
+	"github.com/google/uuid"
+)
+
+type Sender string
+
+const (
+	SenderUser      Sender = "user"
+	SenderAssistant Sender = "assistant"
+)
+
+type Message struct {
+	ID        uuid.UUID `json:"id" bun:"id,pk"`
+	SessionID uuid.UUID `json:"sessionId" bun:"session_id,notnull"`
+	Sender    Sender    `json:"sender" bun:"sender,notnull"` // "user" or "assistant"
+	Content   string    `json:"content" bun:"content,notnull"`
+}

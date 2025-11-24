@@ -1,0 +1,8 @@
+package responses
+
+import "github.com/dimmig/api/models"
+
+type AddChatMessageResponse struct {
+	Message models.Message     `json:"message"`
+	Session models.ChatSession `json:"session"`
+}

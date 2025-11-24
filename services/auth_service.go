@@ -8,6 +8,7 @@ import (
 	"github.com/dimmig/api/models"
 	"github.com/dimmig/api/models/requests"
 	"github.com/dimmig/api/models/responses"
+	"github.com/dimmig/api/models/templates"
 	"github.com/dimmig/api/repo/repo_interfaces"
 	"github.com/dimmig/api/services/service_interfaces"
 	"github.com/golang-jwt/jwt/v5"
@@ -145,7 +146,7 @@ func (s *AuthService) SendVerificationEmail(req *requests.SignUpRequest) error {
 	htmlBody := strings.NewReplacer(
 		"{{ verificationLink }}", verificationLink,
 		"{{ fullName }}", req.FullName,
-	).Replace(models.EmailVerificationTemplate)
+	).Replace(templates.EmailVerificationTemplate)
 
 	if err := s.emailService.SendEmail(req.Email, "Verify Your Email", htmlBody); err != nil {
 		return err
@@ -202,7 +203,7 @@ func (s *AuthService) SendResetPasswordEmail(email, fullName string) error {
 	htmlBody := strings.NewReplacer(
 		"{{ resetLink }}", resetLink,
 		"{{ fullName }}", fullName,
-	).Replace(models.ResetPasswordEmailTemplate)
+	).Replace(templates.ResetPasswordEmailTemplate)
 
 	if err := s.emailService.SendEmail(email, "Reset Your Password", htmlBody); err != nil {
 		return err
