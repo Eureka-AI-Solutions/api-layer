@@ -1,0 +1,86 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"github.com/dimmig/api/clients/gcs_client"
+	"github.com/dimmig/api/config"
+	"github.com/dimmig/api/config/migrations"
+	"github.com/dimmig/api/handlers"
+	"github.com/dimmig/api/middleware"
+	"github.com/dimmig/api/models"
+	"github.com/dimmig/api/repo"
+	"github.com/dimmig/api/routes"
+	"github.com/dimmig/api/services"
+	"github.com/gin-contrib/cors"
+	"github.com/gin-gonic/gin"
+	"github.com/spf13/viper"
+	"log"
+	"time"
+)
+
+func main() {
+	ctx := context.Background()
+	config.LoadConfig()
+	db, err := config.GetDatabaseObject()
+	if err != nil {
+		panic(err)
+	}
+
+	runMigrations := flag.Bool("run-migrations", false, "Run database migrations")
+	flag.Parse()
+
+	if *runMigrations {
+		migrator := migrations.NewUniversalMigrator(db)
+
+		err := migrator.MigrateAll(ctx,
+			&models.User{},
+			&models.Document{},
+		)
+		if err != nil {
+			log.Fatalf("Failed to run migrations: %v", err)
+		}
+
+		log.Println("Starting service...")
+	}
+
+	bucketName := viper.GetString("GCS_BUCKET_NAME")
+	gcsClient := gcs_client.NewGCSClient(ctx, bucketName)
+
+	userRepo := repo.NewUserRepo(db)
+	documentsRepo := repo.NewDocumentsRepo(db)
+
+	emailService := services.NewEmailService(viper.GetString("RESEND_API"))
+	userService := services.NewUserService(userRepo)
+	authService := services.NewAuthService(userRepo, emailService)
+	documentsService := services.NewDocumentsService(documentsRepo, gcsClient)
+
+	authHandler := handlers.NewAuthHandler(authService, userService)
+	userHandler := handlers.NewUserHandler(userService)
+	documentsHandler := handlers.NewDocumentsHandler(documentsService)
+
+	r := gin.Default()
+	r.Use(cors.New(cors.Config{
+		AllowOrigins:     []string{"http://localhost:5173"},
+		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		AllowHeaders:     []string{"Authorization", "Content-Type", "Accept-Encoding", "X-CSRF-Token", "Cache-Control", "X-Requested-With"},
+		ExposeHeaders:    []string{"Content-Length"},
+		AllowCredentials: true,
+		MaxAge:           12 * time.Hour,
+	}))
+
+	apiV1 := r.Group("/api/v1")
+	routes.AuthRoutes(apiV1, authHandler)
+
+	usersGroup := apiV1.Group("/users")
+	usersGroup.Use(middleware.AuthMiddleware())
+	routes.UserRoutes(usersGroup, userHandler)
+
+	documentsGroup := apiV1.Group("/documents")
+	documentsGroup.Use(middleware.AuthMiddleware())
+	routes.DocumentRoutes(documentsGroup, documentsHandler)
+
+	r.Run(":8080")
+
+	log.Println("API is running on port 8080")
+}
