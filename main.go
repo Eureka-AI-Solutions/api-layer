@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"github.com/dimmig/api/clients/gcs_client"
+	"github.com/dimmig/api/clients/rabbitmq_client"
 	"github.com/dimmig/api/config"
 	"github.com/dimmig/api/config/migrations"
 	"github.com/dimmig/api/handlers"
@@ -36,6 +37,7 @@ func main() {
 		err := migrator.MigrateAll(ctx,
 			&models.User{},
 			&models.Document{},
+			&models.ProcessedDocument{},
 			&models.ChatSession{},
 			&models.Message{},
 		)
@@ -49,8 +51,11 @@ func main() {
 	bucketName := viper.GetString("GCS_BUCKET_NAME")
 	gcsClient := gcs_client.NewGCSClient(ctx, bucketName)
 
+	rabbitClient := rabbitmq_client.NewRabbitMQClient(ctx)
+
 	userRepo := repo.NewUserRepo(db)
 	documentsRepo := repo.NewDocumentsRepo(db)
+	processedDocumentsRepo := repo.NewProcessedDocumentsRepo(db)
 	chatSessionRepo := repo.NewChatSessionRepo(db)
 	chatMessageRepo := repo.NewChatMessageRepo(db)
 
@@ -58,13 +63,15 @@ func main() {
 	userService := services.NewUserService(userRepo)
 	authService := services.NewAuthService(userRepo, emailService)
 	documentsService := services.NewDocumentsService(documentsRepo, gcsClient)
+	processedDocumentsService := services.NewProcessedDocumentsService(processedDocumentsRepo)
 	chatSessionService := services.NewChatSessionService(chatSessionRepo, chatMessageRepo)
-	chatMessageService := services.NewChatMessageService(chatMessageRepo, chatSessionRepo)
+	chatMessageService := services.NewChatMessageService(chatMessageRepo, chatSessionRepo, documentsService, rabbitClient)
 
 	authHandler := handlers.NewAuthHandler(authService, userService)
 	userHandler := handlers.NewUserHandler(userService)
 	documentsHandler := handlers.NewDocumentsHandler(documentsService)
 	chatSessionHandler := handlers.NewChatSessionHandler(chatSessionService, chatMessageService)
+	serviceHandler := handlers.NewServiceHandler(chatMessageService, chatSessionService, processedDocumentsService)
 
 	r := gin.Default()
 	r.Use(cors.New(cors.Config{
@@ -90,6 +97,11 @@ func main() {
 	chatSessionsGroup := apiV1.Group("/chat")
 	chatSessionsGroup.Use(middleware.AuthMiddleware())
 	routes.ChatSessionRoutes(chatSessionsGroup, chatSessionHandler)
+
+	// Responses from AI service layer
+	serviceGroup := apiV1.Group("/service")
+	serviceGroup.Use(middleware.ServiceAuthMiddleware())
+	routes.ServiceRoutes(serviceGroup, serviceHandler)
 
 	r.Run(":8080")
 

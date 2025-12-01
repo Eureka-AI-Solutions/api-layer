@@ -13,8 +13,14 @@ type ChatSessionService struct {
 	chatMessageRepo repo_interfaces.ChatMessageInterface
 }
 
-func NewChatSessionService(chatSessionRepo repo_interfaces.ChatSessionInterface, chatMessageRepo repo_interfaces.ChatMessageInterface) *ChatSessionService {
-	return &ChatSessionService{chatSessionRepo: chatSessionRepo, chatMessageRepo: chatMessageRepo}
+func NewChatSessionService(
+	chatSessionRepo repo_interfaces.ChatSessionInterface,
+	chatMessageRepo repo_interfaces.ChatMessageInterface,
+) *ChatSessionService {
+	return &ChatSessionService{
+		chatSessionRepo: chatSessionRepo,
+		chatMessageRepo: chatMessageRepo,
+	}
 }
 
 func (s *ChatSessionService) CreateChatSession(ctx context.Context, req *requests.CreateChatSessionRequest) error {
@@ -47,4 +53,14 @@ func (s *ChatSessionService) DeleteChatSessionAndMessages(ctx context.Context, i
 
 func (s *ChatSessionService) ListChatSessionsByUserID(ctx context.Context, userID string) ([]*models.ChatSession, error) {
 	return s.chatSessionRepo.GetByUserID(ctx, userID)
+}
+
+func (s *ChatSessionService) UpdateChatSessionTitle(ctx context.Context, id string, title string) error {
+	chatSession, err := s.chatSessionRepo.GetByID(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	chatSession.Title = title
+	return s.chatSessionRepo.Update(ctx, chatSession)
 }

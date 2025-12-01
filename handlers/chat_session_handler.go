@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"encoding/json"
+	"github.com/dimmig/api/internal/sse"
 	"github.com/dimmig/api/models/requests"
 	"github.com/dimmig/api/services/service_interfaces"
 	"github.com/gin-gonic/gin"
@@ -11,8 +13,14 @@ type ChatSessionHandler struct {
 	chatMessageService service_interfaces.ChatMessageServiceInterface
 }
 
-func NewChatSessionHandler(chatSessionService service_interfaces.ChatSessionServiceInterface, chatMessageService service_interfaces.ChatMessageServiceInterface) *ChatSessionHandler {
-	return &ChatSessionHandler{chatSessionService: chatSessionService, chatMessageService: chatMessageService}
+func NewChatSessionHandler(
+	chatSessionService service_interfaces.ChatSessionServiceInterface,
+	chatMessageService service_interfaces.ChatMessageServiceInterface,
+) *ChatSessionHandler {
+	return &ChatSessionHandler{
+		chatSessionService: chatSessionService,
+		chatMessageService: chatMessageService,
+	}
 }
 
 func (h *ChatSessionHandler) Create(g *gin.Context) {
@@ -92,7 +100,8 @@ func (h *ChatSessionHandler) ListByUser(g *gin.Context) {
 
 func (h *ChatSessionHandler) AddMessage(g *gin.Context) {
 	userIDCtx := g.GetString("user_id")
-	if userIDCtx == "" {
+	service := g.GetString("service")
+	if userIDCtx == "" && service != "ai-layer" {
 		g.JSON(401, gin.H{"error": "missing user id"})
 		return
 	}
@@ -103,7 +112,7 @@ func (h *ChatSessionHandler) AddMessage(g *gin.Context) {
 		return
 	}
 
-	if payload.UserID != userIDCtx {
+	if payload.UserID != userIDCtx && service != "ai-layer" {
 		g.JSON(403, gin.H{"error": "user id mismatch"})
 		return
 	}
@@ -131,4 +140,100 @@ func (h *ChatSessionHandler) ListMessages(g *gin.Context) {
 	}
 
 	g.JSON(200, messages)
+}
+
+func (h *ChatSessionHandler) StreamChatResponse(g *gin.Context) {
+	userIDCtx := g.GetString("user_id")
+	messageID := g.Query("message_id")
+	sessionID := g.Query("session_id")
+
+	if userIDCtx == "" {
+		g.JSON(401, gin.H{"error": "missing user id"})
+		return
+	}
+
+	if messageID == "" || sessionID == "" {
+		g.JSON(400, gin.H{"error": "missing message_id or session_id"})
+		return
+	}
+
+	session, err := h.chatSessionService.GetChatSession(g.Request.Context(), sessionID)
+	if err != nil || session.UserID.String() != userIDCtx {
+		g.JSON(403, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	g.Header("Content-Type", "text/event-stream")
+	g.Header("Cache-Control", "no-cache")
+	g.Header("Connection", "keep-alive")
+	g.Header("X-Accel-Buffering", "no")
+
+	chunkChan := make(chan sse.StreamMessage, 10)
+
+	sse.Manager.AddConnection(messageID, chunkChan)
+
+	defer func() {
+		sse.Manager.RemoveConnection(messageID, chunkChan)
+		close(chunkChan)
+	}()
+
+	g.SSEvent("connected", messageID)
+	g.Writer.Flush()
+
+	for {
+		select {
+		case msg := <-chunkChan:
+			switch msg.Type {
+			case "chunk":
+				chunkJSON, _ := json.Marshal(msg.Content)
+				g.SSEvent("message", chunkJSON)
+				g.Writer.Flush()
+
+			case "done":
+				chunkJSON, _ := json.Marshal(msg.Content)
+				g.SSEvent("done", chunkJSON)
+				g.Writer.Flush()
+				return
+
+			case "error":
+				g.SSEvent("error", msg.Content)
+				g.Writer.Flush()
+				return
+			}
+		case <-g.Request.Context().Done():
+			return
+		}
+	}
+}
+
+func (h *ChatSessionHandler) StreamTitleUpdates(g *gin.Context) {
+	sessionID := g.Param("chat_session_id")
+
+	g.Header("Content-Type", "text/event-stream")
+	g.Header("Cache-Control", "no-cache")
+	g.Header("Connection", "keep-alive")
+	g.Header("X-Accel-Buffering", "no")
+
+	titleChan := make(chan sse.StreamMessage, 10)
+	sse.Manager.AddConnection(sessionID, titleChan)
+
+	defer func() {
+		sse.Manager.RemoveConnection(sessionID, titleChan)
+		close(titleChan)
+	}()
+
+	g.SSEvent("connected", sessionID)
+	g.Writer.Flush()
+
+	for {
+		select {
+		case msg := <-titleChan:
+			if msg.Type == "title_update" {
+				g.SSEvent("title_update", msg.Content)
+				g.Writer.Flush()
+			}
+		case <-g.Request.Context().Done():
+			return
+		}
+	}
 }

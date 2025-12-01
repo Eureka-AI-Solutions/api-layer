@@ -21,6 +21,11 @@ type DocumentsInterface interface {
 	Delete(ctx context.Context, id string) error
 }
 
+type ProcessedDocumentsInterface interface {
+	Create(ctx context.Context, processedDocument *models.ProcessedDocument) error
+	Get(ctx context.Context, documentID, sessionID string) ([]*models.ProcessedDocument, error)
+}
+
 type ChatSessionInterface interface {
 	Create(ctx context.Context, chat *models.ChatSession) error
 	GetByID(ctx context.Context, id string) (*models.ChatSession, error)

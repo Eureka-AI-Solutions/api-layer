@@ -10,3 +10,10 @@ type Document struct {
 	Size   int64     `json:"size" bun:"size,notnull"`
 	Ext    string    `json:"ext" bun:"ext,notnull"`
 }
+
+type ProcessedDocument struct {
+	Base
+	ID         uuid.UUID `json:"id" bun:"id,pk"`
+	DocumentID uuid.UUID `json:"documentId" bun:"document_id,notnull"`
+	SessionID  uuid.UUID `json:"sessionId" bun:"session_id,notnull"`
+}

@@ -39,14 +39,21 @@ type DocumentServiceInterface interface {
 	GetDocumentDetails(ctx context.Context, documentID string) (*models.Document, error)
 }
 
+type ProcessedDocumentServiceInterface interface {
+	GetProcessedDocument(ctx context.Context, documentID string, sessionID string) ([]*models.ProcessedDocument, error)
+	CreateProcessedDocument(ctx context.Context, processedDocument *requests.CreateProcessedDocumentRequest) error
+}
+
 type ChatSessionServiceInterface interface {
 	CreateChatSession(ctx context.Context, req *requests.CreateChatSessionRequest) error
 	GetChatSession(ctx context.Context, id string) (*models.ChatSession, error)
 	DeleteChatSessionAndMessages(ctx context.Context, id string) error
 	ListChatSessionsByUserID(ctx context.Context, userID string) ([]*models.ChatSession, error)
+	UpdateChatSessionTitle(ctx context.Context, id string, title string) error
 }
 
 type ChatMessageServiceInterface interface {
 	CreateChatMessage(ctx context.Context, chatMessage *requests.AddChatMessageRequest) (*responses.AddChatMessageResponse, error)
 	GetMessagesByChatSessionID(ctx context.Context, chatSessionID string) ([]*models.Message, error)
+	FormatMessagesForAI(messages []*models.Message) ([]responses.FormattedMessage, error)
 }

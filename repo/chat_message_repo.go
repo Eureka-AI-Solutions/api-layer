@@ -30,6 +30,7 @@ func (r *ChatMessageRepo) GetByChatSessionID(ctx context.Context, chatSessionID 
 	err := r.db.NewSelect().
 		Model(&messages).
 		Where("session_id = ?", chatSessionID).
+		Order("created_at ASC").
 		Scan(ctx)
 	if err != nil {
 		return nil, err

@@ -153,6 +153,22 @@ func (sam *SmartAutoMigrator) migrateModel(ctx context.Context, model interface{
 	return sam.updateColumnTypes(ctx, tableName, modelType)
 }
 
+// isBaseModelField checks if a field is a base model field (Base, BaseModel, etc.)
+func (sam *SmartAutoMigrator) isBaseModelField(field reflect.StructField) bool {
+	fieldName := field.Name
+	typeName := field.Type.Name()
+
+	// Check common base model names
+	baseNames := []string{"Base", "BaseModel", "Model", "Timestamps"}
+	for _, baseName := range baseNames {
+		if fieldName == baseName || typeName == baseName {
+			return true
+		}
+	}
+
+	return false
+}
+
 // getTableName gets table name for a model type
 func (sam *SmartAutoMigrator) getTableName(modelType reflect.Type) string {
 	if tableName, exists := sam.tableNames[modelType]; exists {
@@ -162,7 +178,7 @@ func (sam *SmartAutoMigrator) getTableName(modelType reflect.Type) string {
 	// Check for bun table tag in any base model field
 	for i := 0; i < modelType.NumField(); i++ {
 		field := modelType.Field(i)
-		if field.Name == "BaseModel" || field.Type.Name() == "BaseModel" {
+		if sam.isBaseModelField(field) {
 			bunTag := field.Tag.Get("bun")
 			if bunTag != "" {
 				// Parse bun tag (format: "table:table_name,alias:t")
@@ -205,6 +221,32 @@ func (sam *SmartAutoMigrator) tableExists(ctx context.Context, tableName string)
 	return exists, err
 }
 
+// getAllFields recursively collects all fields from a struct, including embedded fields
+func (sam *SmartAutoMigrator) getAllFields(modelType reflect.Type) []reflect.StructField {
+	var fields []reflect.StructField
+
+	for i := 0; i < modelType.NumField(); i++ {
+		field := modelType.Field(i)
+
+		// If it's an embedded struct (base model), recursively get its fields
+		if field.Anonymous || sam.isBaseModelField(field) {
+			embeddedType := field.Type
+			if embeddedType.Kind() == reflect.Ptr {
+				embeddedType = embeddedType.Elem()
+			}
+
+			if embeddedType.Kind() == reflect.Struct {
+				embeddedFields := sam.getAllFields(embeddedType)
+				fields = append(fields, embeddedFields...)
+			}
+		} else {
+			fields = append(fields, field)
+		}
+	}
+
+	return fields
+}
+
 // createTable creates a new table
 func (sam *SmartAutoMigrator) createTable(ctx context.Context, tableName string, modelType reflect.Type) error {
 	var columns []string
@@ -218,8 +260,10 @@ func (sam *SmartAutoMigrator) createTable(ctx context.Context, tableName string,
 		}
 	}
 
-	for i := 0; i < modelType.NumField(); i++ {
-		field := modelType.Field(i)
+	// Get all fields including embedded ones
+	allFields := sam.getAllFields(modelType)
+
+	for _, field := range allFields {
 		dbTag := sam.getDBTag(field)
 		if dbTag == "" || dbTag == "-" {
 			continue
@@ -262,8 +306,10 @@ func (sam *SmartAutoMigrator) addMissingColumns(ctx context.Context, tableName s
 		return err
 	}
 
-	for i := 0; i < modelType.NumField(); i++ {
-		field := modelType.Field(i)
+	// Get all fields including embedded ones
+	allFields := sam.getAllFields(modelType)
+
+	for _, field := range allFields {
 		dbTag := sam.getDBTag(field)
 		if dbTag == "" || dbTag == "-" {
 			continue
@@ -291,8 +337,10 @@ func (sam *SmartAutoMigrator) updateColumnTypes(ctx context.Context, tableName s
 		return err
 	}
 
-	for i := 0; i < modelType.NumField(); i++ {
-		field := modelType.Field(i)
+	// Get all fields including embedded ones
+	allFields := sam.getAllFields(modelType)
+
+	for _, field := range allFields {
 		dbTag := sam.getDBTag(field)
 		if dbTag == "" || dbTag == "-" {
 			continue
@@ -413,8 +461,10 @@ func (sam *SmartAutoMigrator) createIndexes(ctx context.Context, model interface
 func (sam *SmartAutoMigrator) addAutomaticIndexes(ctx context.Context, tableName string, modelType reflect.Type) {
 	commonIndexFields := []string{"created_at", "updated_at", "email", "user_id", "course_id"}
 
-	for i := 0; i < modelType.NumField(); i++ {
-		field := modelType.Field(i)
+	// Get all fields including embedded ones
+	allFields := sam.getAllFields(modelType)
+
+	for _, field := range allFields {
 		dbTag := sam.getDBTag(field)
 
 		for _, indexField := range commonIndexFields {
@@ -435,11 +485,6 @@ func (sam *SmartAutoMigrator) addAutomaticIndexes(ctx context.Context, tableName
 // Helper methods
 
 func (sam *SmartAutoMigrator) getDBTag(field reflect.StructField) string {
-	// Skip BaseModel fields
-	if field.Name == "BaseModel" || field.Type.Name() == "BaseModel" {
-		return ""
-	}
-
 	// Try "db" tag first (for compatibility)
 	dbTag := field.Tag.Get("db")
 	if dbTag != "" && dbTag != "-" {
@@ -478,8 +523,8 @@ func (sam *SmartAutoMigrator) hasUniqueTag(field reflect.StructField) bool {
 }
 
 func (sam *SmartAutoMigrator) hasUUIDField(modelType reflect.Type) bool {
-	for i := 0; i < modelType.NumField(); i++ {
-		field := modelType.Field(i)
+	allFields := sam.getAllFields(modelType)
+	for _, field := range allFields {
 		if field.Type == reflect.TypeOf(uuid.UUID{}) {
 			return true
 		}

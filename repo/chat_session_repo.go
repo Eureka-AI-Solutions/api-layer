@@ -29,7 +29,8 @@ func (r *ChatSessionRepo) GetByID(ctx context.Context, id string) (*models.ChatS
 	err := r.db.NewSelect().
 		Model(&chat).
 		Where("id = ?", id).
-		Scan(ctx, &chat)
+		Relation("Messages").
+		Scan(ctx)
 	if err != nil {
 		return nil, err
 	}

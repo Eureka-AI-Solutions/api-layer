@@ -16,9 +16,14 @@ func AuthMiddleware() gin.HandlerFunc {
 		}
 
 		tokenString := c.GetHeader("Authorization")
-		if tokenString == "" {
+		tokenReqString := c.Query("token") // for SSE
+		if tokenString == "" && tokenReqString == "" {
 			c.AbortWithStatusJSON(401, gin.H{"error": "Missing token"})
 			return
+		}
+
+		if tokenString == "" {
+			tokenString = tokenReqString
 		}
 
 		if len(tokenString) > 7 && tokenString[:7] == "Bearer " {
@@ -46,6 +51,22 @@ func AuthMiddleware() gin.HandlerFunc {
 		c.Set("user_id", claims["user_id"].(string))
 		c.Set("token", tokenString)
 
+		c.Next()
+	}
+}
+
+func ServiceAuthMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		serviceToken := c.GetHeader("X-Service-Token")
+		expectedToken := viper.GetString("SERVICE_TOKEN")
+
+		if serviceToken == "" || serviceToken != expectedToken {
+			c.JSON(401, gin.H{"error": "unauthorized service"})
+			c.Abort()
+			return
+		}
+
+		c.Set("service", "ai-layer")
 		c.Next()
 	}
 }

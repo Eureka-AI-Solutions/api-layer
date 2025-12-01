@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"fmt"
 	"github.com/dimmig/api/clients/gcs_client"
 	"github.com/dimmig/api/models"
 	"github.com/dimmig/api/models/requests"
@@ -35,6 +36,7 @@ func (s *DocumentsService) UploadDocument(ctx context.Context, formData *multipa
 
 	id, mimeType, err := s.gcsClient.UploadFile(ctx, bytesData, formData.Filename)
 	if err != nil || id == nil || mimeType == nil {
+		fmt.Println("Error uploading file to GCS:", err)
 		return err
 	}
 

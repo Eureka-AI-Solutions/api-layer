@@ -12,6 +12,7 @@ const (
 )
 
 type Message struct {
+	Base
 	ID        uuid.UUID `json:"id" bun:"id,pk"`
 	SessionID uuid.UUID `json:"sessionId" bun:"session_id,notnull"`
 	Sender    Sender    `json:"sender" bun:"sender,notnull"` // "user" or "assistant"

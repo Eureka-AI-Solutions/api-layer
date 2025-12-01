@@ -13,5 +13,7 @@ func ChatSessionRoutes(rg *gin.RouterGroup, chatHandler *handlers.ChatSessionHan
 
 	// MESSAGES
 	rg.POST("/message", chatHandler.AddMessage)
+	rg.GET("/stream", chatHandler.StreamChatResponse)
+	rg.GET("/stream/:chat_session_id/title", chatHandler.StreamTitleUpdates)
 	rg.GET("/:chat_session_id/messages", chatHandler.ListMessages)
 }
