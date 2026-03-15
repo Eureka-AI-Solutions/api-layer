@@ -21,11 +21,6 @@ type DocumentsInterface interface {
 	Delete(ctx context.Context, id string) error
 }
 
-type ProcessedDocumentsInterface interface {
-	Create(ctx context.Context, processedDocument *models.ProcessedDocument) error
-	Get(ctx context.Context, documentID, sessionID string) ([]*models.ProcessedDocument, error)
-}
-
 type ChatSessionInterface interface {
 	Create(ctx context.Context, chat *models.ChatSession) error
 	GetByID(ctx context.Context, id string) (*models.ChatSession, error)
@@ -38,4 +33,10 @@ type ChatMessageInterface interface {
 	Create(ctx context.Context, chatMessage *models.Message) error
 	GetByChatSessionID(ctx context.Context, chatSessionID string) ([]*models.Message, error)
 	DeleteByChatSessionID(ctx context.Context, chatSessionID string) error
+}
+
+type SourceCitationInterface interface {
+	CreateBatch(ctx context.Context, sources []*models.SourceCitation) error
+	GetByMessageID(ctx context.Context, messageID string) ([]*models.SourceCitation, error)
+	GetDocumentUsageStats(ctx context.Context) ([]map[string]interface{}, error)
 }

@@ -4,22 +4,33 @@ import (
 	"context"
 	"fmt"
 	"github.com/dimmig/api/clients/gcs_client"
+	"github.com/dimmig/api/clients/rabbitmq_client"
 	"github.com/dimmig/api/models"
 	"github.com/dimmig/api/models/requests"
 	"github.com/dimmig/api/repo/repo_interfaces"
 	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
 	"io"
 	"mime/multipart"
 	"time"
 )
 
 type DocumentsService struct {
-	documentsRepo repo_interfaces.DocumentsInterface
-	gcsClient     *gcs_client.GCSClient
+	documentsRepo  repo_interfaces.DocumentsInterface
+	gcsClient      *gcs_client.GCSClient
+	rabbitMQClient *rabbitmq_client.RabbitMQClient
 }
 
-func NewDocumentsService(documentsRepo repo_interfaces.DocumentsInterface, gcsClient *gcs_client.GCSClient) *DocumentsService {
-	return &DocumentsService{documentsRepo: documentsRepo, gcsClient: gcsClient}
+func NewDocumentsService(
+	documentsRepo repo_interfaces.DocumentsInterface,
+	gcsClient *gcs_client.GCSClient,
+	rabbitMQClient *rabbitmq_client.RabbitMQClient,
+) *DocumentsService {
+	return &DocumentsService{
+		documentsRepo:  documentsRepo,
+		gcsClient:      gcsClient,
+		rabbitMQClient: rabbitMQClient,
+	}
 }
 
 func (s *DocumentsService) UploadDocument(ctx context.Context, formData *multipart.FileHeader, userID uuid.UUID) error {
@@ -34,6 +45,7 @@ func (s *DocumentsService) UploadDocument(ctx context.Context, formData *multipa
 		return err
 	}
 
+	// upload to GCS
 	id, mimeType, err := s.gcsClient.UploadFile(ctx, bytesData, formData.Filename)
 	if err != nil || id == nil || mimeType == nil {
 		fmt.Println("Error uploading file to GCS:", err)
@@ -45,14 +57,41 @@ func (s *DocumentsService) UploadDocument(ctx context.Context, formData *multipa
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		},
-		ID:     *id,
-		UserID: userID,
-		Name:   formData.Filename,
-		Size:   formData.Size,
-		Ext:    *mimeType,
+		ID:       *id,
+		UserID:   userID,
+		Name:     formData.Filename,
+		Size:     formData.Size,
+		Ext:      *mimeType,
+		Status:   models.DocumentStatusPending,
+		Progress: 0,
 	}
 
-	return s.documentsRepo.Create(ctx, &documentToSave)
+	// save to DB
+	err = s.documentsRepo.Create(ctx, &documentToSave)
+	if err != nil {
+		return err
+	}
+
+	// delete embeddings
+	documentURL, err := s.gcsClient.GenerateSignedURL(documentToSave.ID, documentToSave.Ext)
+	if err == nil {
+		err = s.rabbitMQClient.PublishMessage(ctx, rabbitmq_client.ChatMessageCreated, rabbitmq_client.CreateDocumentEvent{
+			BaseEvent: rabbitmq_client.BaseEvent{
+				EventType: rabbitmq_client.DocumentCreated,
+			},
+			DocumentID: documentToSave.ID,
+			Name:       documentToSave.Name,
+			Ext:        documentToSave.Ext,
+			Url:        documentURL,
+		})
+		if err != nil {
+			log.Err(err).Msg("Failed to publish document created event")
+		}
+	} else {
+		log.Err(err).Msg("Failed to generate signed URL for document, skipping embedding creation")
+	}
+
+	return nil
 }
 
 func (s *DocumentsService) UpdateDocument(ctx context.Context, id string, req *requests.UpdateDocumentRequest) error {
@@ -67,18 +106,49 @@ func (s *DocumentsService) UpdateDocument(ctx context.Context, id string, req *r
 	return s.documentsRepo.Update(ctx, document)
 }
 
+func (s *DocumentsService) UpdateDocumentStatus(ctx context.Context, id string, status models.DocumentStatus, progress int) error {
+	document, err := s.documentsRepo.GetByID(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	document.Status = status
+	document.Progress = progress
+	document.UpdatedAt = time.Now()
+
+	return s.documentsRepo.Update(ctx, document)
+}
+
 func (s *DocumentsService) DeleteDocument(ctx context.Context, documentID string) error {
 	document, err := s.documentsRepo.GetByID(ctx, documentID)
 	if err != nil {
 		return err
 	}
 
+	// delete from GCS
 	err = s.gcsClient.DeleteFile(ctx, document.ID)
 	if err != nil {
 		return err
 	}
 
-	return s.documentsRepo.Delete(ctx, documentID)
+	// delete from DB
+	err = s.documentsRepo.Delete(ctx, documentID)
+	if err != nil {
+		return err
+	}
+
+	// delete embeddings
+	err = s.rabbitMQClient.PublishMessage(ctx, rabbitmq_client.DocumentDeleted, rabbitmq_client.DeleteDocumentEvent{
+		BaseEvent: rabbitmq_client.BaseEvent{
+			EventType: rabbitmq_client.DocumentDeleted,
+		},
+		DocumentID: document.ID,
+	})
+	if err != nil {
+		log.Err(err).Msg("Failed to publish document deleted event")
+	}
+
+	return nil
 }
 
 func (s *DocumentsService) GetDocumentsByUserID(ctx context.Context, userID uuid.UUID) ([]*models.Document, error) {

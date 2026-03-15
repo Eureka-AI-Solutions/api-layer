@@ -16,6 +16,7 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/viper"
+	"github.com/uptrace/bun/extra/bundebug"
 	"log"
 	"time"
 )
@@ -28,6 +29,12 @@ func main() {
 		panic(err)
 	}
 
+	if viper.GetBool("DB_DEBUG") {
+		db = db.WithQueryHook(
+			bundebug.NewQueryHook(bundebug.WithVerbose(true)),
+		)
+	}
+
 	runMigrations := flag.Bool("run-migrations", false, "Run database migrations")
 	flag.Parse()
 
@@ -37,9 +44,9 @@ func main() {
 		err := migrator.MigrateAll(ctx,
 			&models.User{},
 			&models.Document{},
-			&models.ProcessedDocument{},
 			&models.ChatSession{},
 			&models.Message{},
+			&models.SourceCitation{},
 		)
 		if err != nil {
 			log.Fatalf("Failed to run migrations: %v", err)
@@ -55,23 +62,23 @@ func main() {
 
 	userRepo := repo.NewUserRepo(db)
 	documentsRepo := repo.NewDocumentsRepo(db)
-	processedDocumentsRepo := repo.NewProcessedDocumentsRepo(db)
 	chatSessionRepo := repo.NewChatSessionRepo(db)
 	chatMessageRepo := repo.NewChatMessageRepo(db)
+	sourceCitationRepo := repo.NewSourceCitationRepo(db)
 
 	emailService := services.NewEmailService(viper.GetString("RESEND_API"))
 	userService := services.NewUserService(userRepo)
 	authService := services.NewAuthService(userRepo, emailService)
-	documentsService := services.NewDocumentsService(documentsRepo, gcsClient)
-	processedDocumentsService := services.NewProcessedDocumentsService(processedDocumentsRepo)
+	documentsService := services.NewDocumentsService(documentsRepo, gcsClient, rabbitClient)
 	chatSessionService := services.NewChatSessionService(chatSessionRepo, chatMessageRepo)
-	chatMessageService := services.NewChatMessageService(chatMessageRepo, chatSessionRepo, documentsService, rabbitClient)
+	chatMessageService := services.NewChatMessageService(chatMessageRepo, chatSessionRepo, sourceCitationRepo, documentsService, rabbitClient)
+	sourceCitationService := services.NewSourceCitationService(sourceCitationRepo)
 
 	authHandler := handlers.NewAuthHandler(authService, userService)
 	userHandler := handlers.NewUserHandler(userService)
 	documentsHandler := handlers.NewDocumentsHandler(documentsService)
 	chatSessionHandler := handlers.NewChatSessionHandler(chatSessionService, chatMessageService)
-	serviceHandler := handlers.NewServiceHandler(chatMessageService, chatSessionService, processedDocumentsService)
+	serviceHandler := handlers.NewServiceHandler(chatMessageService, chatSessionService, sourceCitationService, documentsService)
 
 	r := gin.Default()
 	r.Use(cors.New(cors.Config{

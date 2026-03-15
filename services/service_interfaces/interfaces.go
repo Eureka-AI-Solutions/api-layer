@@ -33,15 +33,11 @@ type UserServiceInterface interface {
 type DocumentServiceInterface interface {
 	UploadDocument(ctx context.Context, formData *multipart.FileHeader, userID uuid.UUID) error
 	UpdateDocument(ctx context.Context, id string, req *requests.UpdateDocumentRequest) error
+	UpdateDocumentStatus(ctx context.Context, id string, status models.DocumentStatus, progress int) error
 	DeleteDocument(ctx context.Context, documentID string) error
 	GetDocumentsByUserID(ctx context.Context, userID uuid.UUID) ([]*models.Document, error)
 	GetDocumentSignedURL(ctx context.Context, documentID string) (*string, error)
 	GetDocumentDetails(ctx context.Context, documentID string) (*models.Document, error)
-}
-
-type ProcessedDocumentServiceInterface interface {
-	GetProcessedDocument(ctx context.Context, documentID string, sessionID string) ([]*models.ProcessedDocument, error)
-	CreateProcessedDocument(ctx context.Context, processedDocument *requests.CreateProcessedDocumentRequest) error
 }
 
 type ChatSessionServiceInterface interface {
@@ -56,4 +52,9 @@ type ChatMessageServiceInterface interface {
 	CreateChatMessage(ctx context.Context, chatMessage *requests.AddChatMessageRequest) (*responses.AddChatMessageResponse, error)
 	GetMessagesByChatSessionID(ctx context.Context, chatSessionID string) ([]*models.Message, error)
 	FormatMessagesForAI(messages []*models.Message) ([]responses.FormattedMessage, error)
+}
+
+type SourceCitationServiceInterface interface {
+	CreateCitations(ctx context.Context, req *requests.CreateCitationsRequest) error
+	GetByMessageID(ctx context.Context, messageID string) ([]*models.SourceCitation, error)
 }

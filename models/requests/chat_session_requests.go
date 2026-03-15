@@ -25,8 +25,30 @@ type StreamChunkPayload struct {
 	SessionID string `json:"session_id"`
 	Chunk     string `json:"chunk"`
 	Done      bool   `json:"done"`
+	Error     string `json:"error,omitempty"`
 }
 
 type UpdateChatSessionTitleRequest struct {
 	Title string `json:"title" binding:"required"`
+}
+
+type CitationPayload struct {
+	DocumentID     string  `json:"document_id"`
+	DocumentName   string  `json:"document_name"`
+	ChunkContent   string  `json:"chunk_content"`
+	ChunkIndex     int     `json:"chunk_index"`
+	TotalChunks    int     `json:"total_chunks"`
+	RelevanceScore float64 `json:"relevance_score"`
+	Position       int     `json:"position"`
+}
+
+type CreateCitationsRequest struct {
+	MessageID string            `json:"message_id" binding:"required"`
+	Citations []CitationPayload `json:"citations" binding:"required"`
+}
+
+type UpdateDocumentStatusRequest struct {
+	DocumentID string `json:"document_id" binding:"required"`
+	Status     string `json:"status" binding:"required"`
+	Progress   int    `json:"progress"`
 }

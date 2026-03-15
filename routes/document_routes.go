@@ -7,6 +7,7 @@ import (
 
 func DocumentRoutes(rg *gin.RouterGroup, documentsHandler *handlers.DocumentsHandler) {
 	rg.GET("", documentsHandler.GetByUser)
+	rg.GET("/stream/status", documentsHandler.StreamStatus)
 	rg.GET("/:document_id", documentsHandler.Get)
 	rg.GET("/:document_id/details", documentsHandler.GetDetails)
 	rg.POST("/upload", documentsHandler.Upload)

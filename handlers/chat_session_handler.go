@@ -6,6 +6,7 @@ import (
 	"github.com/dimmig/api/models/requests"
 	"github.com/dimmig/api/services/service_interfaces"
 	"github.com/gin-gonic/gin"
+	"time"
 )
 
 type ChatSessionHandler struct {
@@ -180,9 +181,22 @@ func (h *ChatSessionHandler) StreamChatResponse(g *gin.Context) {
 	g.SSEvent("connected", messageID)
 	g.Writer.Flush()
 
+	// Timeout: if no message arrives for 3 minutes, close with error
+	timeout := time.NewTimer(3 * time.Minute)
+	defer timeout.Stop()
+
 	for {
 		select {
 		case msg := <-chunkChan:
+			// Reset timeout on every received message
+			if !timeout.Stop() {
+				select {
+				case <-timeout.C:
+				default:
+				}
+			}
+			timeout.Reset(3 * time.Minute)
+
 			switch msg.Type {
 			case "chunk":
 				chunkJSON, _ := json.Marshal(msg.Content)
@@ -200,6 +214,10 @@ func (h *ChatSessionHandler) StreamChatResponse(g *gin.Context) {
 				g.Writer.Flush()
 				return
 			}
+		case <-timeout.C:
+			g.SSEvent("error", "Response timed out. Please try again.")
+			g.Writer.Flush()
+			return
 		case <-g.Request.Context().Done():
 			return
 		}

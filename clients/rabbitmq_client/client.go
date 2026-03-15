@@ -58,7 +58,7 @@ func NewRabbitMQClient(ctx context.Context) *RabbitMQClient {
 	return client
 }
 
-func (c *RabbitMQClient) PublishMessage(ctx context.Context, data any) error {
+func (c *RabbitMQClient) PublishMessage(ctx context.Context, routingKey MessageRoutingKey, data any) error {
 	body, err := json.Marshal(data)
 	if err != nil {
 		return err
@@ -67,12 +67,13 @@ func (c *RabbitMQClient) PublishMessage(ctx context.Context, data any) error {
 	return c.channel.PublishWithContext(
 		ctx,
 		c.exchange,
-		c.routingKey,
+		string(routingKey),
 		false,
 		false,
 		amqp091.Publishing{
-			ContentType: "application/json",
-			Body:        body,
+			ContentType:  "application/json",
+			Body:         body,
+			DeliveryMode: amqp091.Persistent,
 		},
 	)
 }

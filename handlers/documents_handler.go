@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"encoding/json"
+	"github.com/dimmig/api/internal/sse"
 	"github.com/dimmig/api/models/requests"
 	"github.com/dimmig/api/models/responses"
 	"github.com/dimmig/api/services/service_interfaces"
@@ -135,4 +137,51 @@ func (d *DocumentsHandler) Update(g *gin.Context) {
 	}
 
 	g.JSON(200, gin.H{"message": "Document updated successfully"})
+}
+
+func (d *DocumentsHandler) StreamStatus(g *gin.Context) {
+	userIDCtx := g.GetString("user_id")
+	if userIDCtx == "" {
+		g.JSON(401, gin.H{"error": "missing user id"})
+		return
+	}
+
+	userID, err := uuid.Parse(userIDCtx)
+	if err != nil {
+		g.JSON(400, gin.H{"error": "invalid user id"})
+		return
+	}
+
+	g.Header("Content-Type", "text/event-stream")
+	g.Header("Cache-Control", "no-cache")
+	g.Header("Connection", "keep-alive")
+	g.Header("X-Accel-Buffering", "no")
+
+	// Use user ID as the channel key so all user's documents broadcast to same channel
+	channelKey := "user-docs:" + userID.String()
+	statusChan := make(chan sse.StreamMessage, 20)
+
+	sse.Manager.AddConnection(channelKey, statusChan)
+
+	defer func() {
+		sse.Manager.RemoveConnection(channelKey, statusChan)
+		close(statusChan)
+	}()
+
+	g.SSEvent("connected", userID.String())
+	g.Writer.Flush()
+
+	for {
+		select {
+		case msg := <-statusChan:
+			switch msg.Type {
+			case "status":
+				statusJSON, _ := json.Marshal(msg)
+				g.SSEvent("status", string(statusJSON))
+				g.Writer.Flush()
+			}
+		case <-g.Request.Context().Done():
+			return
+		}
+	}
 }

@@ -13,8 +13,9 @@ const (
 
 type Message struct {
 	Base
-	ID        uuid.UUID `json:"id" bun:"id,pk"`
-	SessionID uuid.UUID `json:"sessionId" bun:"session_id,notnull"`
-	Sender    Sender    `json:"sender" bun:"sender,notnull"` // "user" or "assistant"
-	Content   string    `json:"content" bun:"content,notnull"`
+	ID        uuid.UUID         `json:"id" bun:"id,pk"`
+	SessionID uuid.UUID         `json:"sessionId" bun:"session_id,notnull"`
+	Sender    Sender            `json:"sender" bun:"sender,notnull"` // "user" or "assistant"
+	Content   string            `json:"content" bun:"content,notnull"`
+	Sources   []*SourceCitation `json:"sources,omitempty" bun:"rel:has-many,join:id=message_id"`
 }

@@ -9,27 +9,29 @@ import (
 	"github.com/dimmig/api/repo/repo_interfaces"
 	"github.com/dimmig/api/services/service_interfaces"
 	"github.com/google/uuid"
-	"github.com/spf13/viper"
 )
 
 type ChatMessageService struct {
-	chatMessageRepo  repo_interfaces.ChatMessageInterface
-	chatSessionRepo  repo_interfaces.ChatSessionInterface
-	documentsService service_interfaces.DocumentServiceInterface
-	rabbitMQClient   *rabbitmq_client.RabbitMQClient
+	chatMessageRepo    repo_interfaces.ChatMessageInterface
+	chatSessionRepo    repo_interfaces.ChatSessionInterface
+	sourceCitationRepo repo_interfaces.SourceCitationInterface
+	documentsService   service_interfaces.DocumentServiceInterface
+	rabbitMQClient     *rabbitmq_client.RabbitMQClient
 }
 
 func NewChatMessageService(
 	chatMessageRepo repo_interfaces.ChatMessageInterface,
 	chatSessionRepo repo_interfaces.ChatSessionInterface,
+	sourceCitationRepo repo_interfaces.SourceCitationInterface,
 	documentsService service_interfaces.DocumentServiceInterface,
 	rabbitMQClient *rabbitmq_client.RabbitMQClient,
 ) *ChatMessageService {
 	return &ChatMessageService{
-		chatMessageRepo:  chatMessageRepo,
-		chatSessionRepo:  chatSessionRepo,
-		documentsService: documentsService,
-		rabbitMQClient:   rabbitMQClient,
+		chatMessageRepo:    chatMessageRepo,
+		chatSessionRepo:    chatSessionRepo,
+		sourceCitationRepo: sourceCitationRepo,
+		documentsService:   documentsService,
+		rabbitMQClient:     rabbitMQClient,
 	}
 }
 
@@ -74,25 +76,26 @@ func (s *ChatMessageService) CreateChatMessage(ctx context.Context, chatMessage 
 		return nil, err
 	}
 
-	var documentsMap = make(map[string]string)
-	for _, docID := range chatMessage.DocumentIDs {
-		documentURL, err := s.documentsService.GetDocumentSignedURL(ctx, docID.String())
-		if err != nil || documentURL == nil {
-			return nil, err
-		}
-		documentsMap[docID.String()] = *documentURL
+	history := make([]rabbitmq_client.ChatMessage, 0)
+	for _, msg := range chatSession.Messages[max(0, len(chatSession.Messages)-6):] {
+		history = append(history, rabbitmq_client.ChatMessage{
+			Role:    msg.Sender, // already "user" or "assistant"
+			Content: msg.Content,
+		})
 	}
 
 	if chatMessage.UserID != "" {
-		event := map[string]interface{}{
-			"type":          viper.GetString("RABBITMQ_ROUTING_KEY"),
-			"session_id":    chatMessage.SessionID,
-			"message_id":    message.ID.String(),
-			"content":       chatMessage.Content,
-			"documents_map": documentsMap,
-		}
-
-		err = s.rabbitMQClient.PublishMessage(ctx, event)
+		err = s.rabbitMQClient.PublishMessage(ctx, rabbitmq_client.ChatMessageCreated, rabbitmq_client.CreateChatMessageEvent{
+			BaseEvent: rabbitmq_client.BaseEvent{
+				EventType: rabbitmq_client.ChatMessageCreated,
+			},
+			UserID:      chatMessage.UserID,
+			SessionID:   chatMessage.SessionID,
+			MessageID:   message.ID.String(),
+			Content:     chatMessage.Content,
+			History:     history,
+			DocumentIDs: chatMessage.DocumentIDs,
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -105,7 +108,12 @@ func (s *ChatMessageService) CreateChatMessage(ctx context.Context, chatMessage 
 }
 
 func (s *ChatMessageService) GetMessagesByChatSessionID(ctx context.Context, chatSessionID string) ([]*models.Message, error) {
-	return s.chatMessageRepo.GetByChatSessionID(ctx, chatSessionID)
+	messages, err := s.chatMessageRepo.GetByChatSessionID(ctx, chatSessionID)
+	if err != nil {
+		return nil, err
+	}
+
+	return messages, nil
 }
 
 func (s *ChatMessageService) FormatMessagesForAI(messages []*models.Message) ([]responses.FormattedMessage, error) {
