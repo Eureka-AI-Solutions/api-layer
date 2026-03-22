@@ -3,11 +3,12 @@ package migrations
 import (
 	"context"
 	"fmt"
-	"github.com/uptrace/bun"
 	"reflect"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/uptrace/bun"
 
 	"github.com/google/uuid"
 )
@@ -260,10 +261,7 @@ func (sam *SmartAutoMigrator) createTable(ctx context.Context, tableName string,
 		}
 	}
 
-	// Get all fields including embedded ones
-	allFields := sam.getAllFields(modelType)
-
-	for _, field := range allFields {
+	for _, field := range sam.getFlatFields(modelType) {
 		dbTag := sam.getDBTag(field)
 		if dbTag == "" || dbTag == "-" {
 			continue
@@ -306,10 +304,7 @@ func (sam *SmartAutoMigrator) addMissingColumns(ctx context.Context, tableName s
 		return err
 	}
 
-	// Get all fields including embedded ones
-	allFields := sam.getAllFields(modelType)
-
-	for _, field := range allFields {
+	for _, field := range sam.getFlatFields(modelType) {
 		dbTag := sam.getDBTag(field)
 		if dbTag == "" || dbTag == "-" {
 			continue
@@ -776,8 +771,6 @@ func (sam *SmartAutoMigrator) getColumnDefinition(field reflect.StructField, col
 	if enumValues, exists := sam.enumConstraints[enumKey]; exists {
 		constraint := fmt.Sprintf("CHECK (%s IN (%s))", columnName, sam.formatEnumValues(enumValues))
 		parts = append(parts, constraint)
-	} else if columnName == "role" {
-		parts = append(parts, "CHECK (role IN ('student', 'teacher', 'admin', 'self-enrolled'))")
 	}
 
 	return strings.Join(parts, " ")
@@ -789,4 +782,28 @@ func (sam *SmartAutoMigrator) formatEnumValues(values []string) string {
 		quoted[i] = "'" + v + "'"
 	}
 	return strings.Join(quoted, ", ")
+}
+
+// getFlatFields returns all fields including those from embedded structs
+func (sam *SmartAutoMigrator) getFlatFields(modelType reflect.Type) []reflect.StructField {
+	var fields []reflect.StructField
+
+	for i := 0; i < modelType.NumField(); i++ {
+		field := modelType.Field(i)
+
+		// If it's an embedded (anonymous) struct, recurse into it
+		if field.Anonymous && field.Type.Kind() == reflect.Struct {
+			fields = append(fields, sam.getFlatFields(field.Type)...)
+			continue
+		}
+
+		// Skip bun.BaseModel (the bun internal marker struct)
+		if field.Type.Name() == "BaseModel" {
+			continue
+		}
+
+		fields = append(fields, field)
+	}
+
+	return fields
 }
