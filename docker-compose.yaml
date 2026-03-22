@@ -18,7 +18,17 @@ services:
     volumes:
       - qdrant_data:/qdrant/storage
 
+  rabbit_mq:
+    image: rabbitmq
+    container_name: rabbitmq_broker
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
 volumes:
   pgdata:
   qdrant_data:
+  rabbitmq_data:
 
