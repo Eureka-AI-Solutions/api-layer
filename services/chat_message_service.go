@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+
 	"github.com/dimmig/api/clients/rabbitmq_client"
 	"github.com/dimmig/api/models"
 	"github.com/dimmig/api/models/requests"
@@ -89,12 +90,13 @@ func (s *ChatMessageService) CreateChatMessage(ctx context.Context, chatMessage 
 			BaseEvent: rabbitmq_client.BaseEvent{
 				EventType: rabbitmq_client.ChatMessageCreated,
 			},
-			UserID:      chatMessage.UserID,
-			SessionID:   chatMessage.SessionID,
-			MessageID:   message.ID.String(),
-			Content:     chatMessage.Content,
-			History:     history,
-			DocumentIDs: chatMessage.DocumentIDs,
+			UserID:       chatMessage.UserID,
+			SessionID:    chatMessage.SessionID,
+			SessionTitle: chatSession.Title,
+			MessageID:    message.ID.String(),
+			Content:      chatMessage.Content,
+			History:      history,
+			DocumentIDs:  chatMessage.DocumentIDs,
 		})
 		if err != nil {
 			return nil, err

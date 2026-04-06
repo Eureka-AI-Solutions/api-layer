@@ -2,12 +2,13 @@ package service_interfaces
 
 import (
 	"context"
+	"mime/multipart"
+
 	"github.com/dimmig/api/models"
 	"github.com/dimmig/api/models/requests"
 	"github.com/dimmig/api/models/responses"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"mime/multipart"
 )
 
 type AuthInterface interface {
@@ -35,6 +36,7 @@ type DocumentServiceInterface interface {
 	UpdateDocument(ctx context.Context, id string, req *requests.UpdateDocumentRequest) error
 	UpdateDocumentStatus(ctx context.Context, id string, status models.DocumentStatus, progress int) error
 	DeleteDocument(ctx context.Context, documentID string) error
+	TriggerDocumentProcessing(ctx context.Context, documentID string) error
 	GetDocumentsByUserID(ctx context.Context, userID uuid.UUID) ([]*models.Document, error)
 	GetDocumentSignedURL(ctx context.Context, documentID string) (*string, error)
 	GetDocumentDetails(ctx context.Context, documentID string) (*models.Document, error)

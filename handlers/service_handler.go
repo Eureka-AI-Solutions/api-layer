@@ -55,6 +55,11 @@ func (h *ServiceHandler) ReceiveStreamChunk(g *gin.Context) {
 			Type:    "done",
 			Content: payload.MessageID,
 		})
+	} else if payload.Step != "" {
+		sse.Manager.Broadcast(payload.MessageID, sse.StreamMessage{
+			Type:    "step",
+			Content: payload.Step,
+		})
 	} else if payload.Chunk != "" {
 		sse.Manager.Broadcast(payload.MessageID, sse.StreamMessage{
 			Type:    "chunk",

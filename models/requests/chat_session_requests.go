@@ -26,6 +26,7 @@ type StreamChunkPayload struct {
 	Chunk     string `json:"chunk"`
 	Done      bool   `json:"done"`
 	Error     string `json:"error,omitempty"`
+	Step      string `json:"step,omitempty"`
 }
 
 type UpdateChatSessionTitleRequest struct {

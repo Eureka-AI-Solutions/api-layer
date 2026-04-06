@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+
 	"github.com/dimmig/api/internal/sse"
 	"github.com/dimmig/api/models/requests"
 	"github.com/dimmig/api/models/responses"
@@ -131,6 +132,21 @@ func (d *DocumentsHandler) Update(g *gin.Context) {
 	}
 
 	err = d.documentsService.UpdateDocument(g.Request.Context(), documentID, &payload)
+	if err != nil {
+		g.JSON(500, gin.H{"error": "Failed to update document"})
+		return
+	}
+
+	g.JSON(200, gin.H{"message": "Document updated successfully"})
+}
+
+func (d *DocumentsHandler) RetryProcessing(g *gin.Context) {
+	documentID := g.Param("document_id")
+	if documentID == "" {
+		g.JSON(400, gin.H{"error": "Document ID is required"})
+	}
+
+	err := d.documentsService.TriggerDocumentProcessing(g.Request.Context(), documentID)
 	if err != nil {
 		g.JSON(500, gin.H{"error": "Failed to update document"})
 		return

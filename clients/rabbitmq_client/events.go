@@ -38,12 +38,13 @@ type DeleteDocumentEvent struct {
 
 type CreateChatMessageEvent struct {
 	BaseEvent
-	SessionID   string        `json:"session_id"`
-	MessageID   string        `json:"message_id"`
-	UserID      string        `json:"user_id"`
-	Content     string        `json:"content"`
-	History     []ChatMessage `json:"history,omitempty"`
-	DocumentIDs []*uuid.UUID  `json:"document_ids,omitempty"`
+	SessionID    string        `json:"session_id"`
+	SessionTitle string        `json:"session_title"`
+	MessageID    string        `json:"message_id"`
+	UserID       string        `json:"user_id"`
+	Content      string        `json:"content"`
+	History      []ChatMessage `json:"history,omitempty"`
+	DocumentIDs  []*uuid.UUID  `json:"document_ids,omitempty"`
 }
 
 type DeleteChatMessageEvent struct {

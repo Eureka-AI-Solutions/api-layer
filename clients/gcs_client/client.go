@@ -1,11 +1,14 @@
 package gcs_client
 
 import (
-	"cloud.google.com/go/storage"
 	"context"
 	"fmt"
+
+	"cloud.google.com/go/storage"
 	"github.com/google/uuid"
 	"github.com/spf13/viper"
+	"google.golang.org/api/option"
+
 	"mime"
 	"net/url"
 	"path/filepath"
@@ -20,7 +23,7 @@ type GCSClient struct {
 }
 
 func NewGCSClient(ctx context.Context, bucketName string) *GCSClient {
-	client, err := storage.NewClient(ctx)
+	client, err := storage.NewClient(ctx, option.WithCredentialsFile(viper.GetString("GOOGLE_APPLICATION_CREDENTIALS")))
 	if err != nil {
 		panic(err)
 	}

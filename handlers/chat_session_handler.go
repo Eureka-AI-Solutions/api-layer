@@ -2,11 +2,12 @@ package handlers
 
 import (
 	"encoding/json"
+	"time"
+
 	"github.com/dimmig/api/internal/sse"
 	"github.com/dimmig/api/models/requests"
 	"github.com/dimmig/api/services/service_interfaces"
 	"github.com/gin-gonic/gin"
-	"time"
 )
 
 type ChatSessionHandler struct {
@@ -201,6 +202,10 @@ func (h *ChatSessionHandler) StreamChatResponse(g *gin.Context) {
 			case "chunk":
 				chunkJSON, _ := json.Marshal(msg.Content)
 				g.SSEvent("message", chunkJSON)
+				g.Writer.Flush()
+
+			case "step":
+				g.SSEvent("step", msg.Content)
 				g.Writer.Flush()
 
 			case "done":

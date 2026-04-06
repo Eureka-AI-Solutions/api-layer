@@ -3,7 +3,7 @@ services:
     image: postgres:latest
     container_name: eureka_db
     environment:
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
     ports:
       - "5432:5432"
     volumes:
@@ -26,9 +26,20 @@ services:
       - "15672:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+  neo4j:
+    image: neo4j
+    container_name: knowledge_graph
+    ports:
+      - "7687:7687"
+      - "7474:7474"
+    environment:
+      - NEO4J_AUTH=neo4j/${NEO4J_PASSWORD}
+    volumes:
+      - neo4j_data:/var/lib/neo4j
 
 volumes:
   pgdata:
   qdrant_data:
   rabbitmq_data:
+  neo4j_data:
 

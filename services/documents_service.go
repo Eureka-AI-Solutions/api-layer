@@ -3,6 +3,12 @@ package services
 import (
 	"context"
 	"fmt"
+	"io"
+	"mime/multipart"
+	"path/filepath"
+	"strings"
+	"time"
+
 	"github.com/dimmig/api/clients/gcs_client"
 	"github.com/dimmig/api/clients/rabbitmq_client"
 	"github.com/dimmig/api/models"
@@ -10,9 +16,6 @@ import (
 	"github.com/dimmig/api/repo/repo_interfaces"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
-	"io"
-	"mime/multipart"
-	"time"
 )
 
 type DocumentsService struct {
@@ -72,25 +75,55 @@ func (s *DocumentsService) UploadDocument(ctx context.Context, formData *multipa
 		return err
 	}
 
-	// delete embeddings
 	documentURL, err := s.gcsClient.GenerateSignedURL(documentToSave.ID, documentToSave.Ext)
-	if err == nil {
-		err = s.rabbitMQClient.PublishMessage(ctx, rabbitmq_client.ChatMessageCreated, rabbitmq_client.CreateDocumentEvent{
-			BaseEvent: rabbitmq_client.BaseEvent{
-				EventType: rabbitmq_client.DocumentCreated,
-			},
-			DocumentID: documentToSave.ID,
-			Name:       documentToSave.Name,
-			Ext:        documentToSave.Ext,
-			Url:        documentURL,
-		})
-		if err != nil {
-			log.Err(err).Msg("Failed to publish document created event")
-		}
-	} else {
-		log.Err(err).Msg("Failed to generate signed URL for document, skipping embedding creation")
+	if err != nil {
+		return err
 	}
 
+	err = s.rabbitMQClient.PublishMessage(ctx, rabbitmq_client.DocumentCreated, rabbitmq_client.CreateDocumentEvent{
+		BaseEvent: rabbitmq_client.BaseEvent{
+			EventType: rabbitmq_client.DocumentCreated,
+		},
+		DocumentID: documentToSave.ID,
+		Name:       documentToSave.Name,
+		Ext:        documentToSave.Ext,
+		Url:        documentURL,
+	})
+	if err != nil {
+		log.Err(err).Msg("Failed to publish document created event")
+	}
+
+	return nil
+}
+
+func (s *DocumentsService) TriggerDocumentProcessing(ctx context.Context, documentID string) error {
+	document, err := s.documentsRepo.GetByID(ctx, documentID)
+	if err != nil {
+		return err
+	}
+
+	documentURL, err := s.gcsClient.GenerateSignedURL(document.ID, document.Ext)
+	if err != nil {
+		return err
+	}
+
+	ext := strings.ToLower(filepath.Ext(document.Name))
+	if ext != "" {
+		ext = ext[1:]
+	}
+
+	err = s.rabbitMQClient.PublishMessage(ctx, rabbitmq_client.DocumentCreated, rabbitmq_client.CreateDocumentEvent{
+		BaseEvent: rabbitmq_client.BaseEvent{
+			EventType: rabbitmq_client.DocumentCreated,
+		},
+		DocumentID: document.ID,
+		Name:       document.Name,
+		Ext:        ext,
+		Url:        documentURL,
+	})
+	if err != nil {
+		log.Err(err).Msg("Failed to publish document created event")
+	}
 	return nil
 }
 
