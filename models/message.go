@@ -13,9 +13,11 @@ const (
 
 type Message struct {
 	Base
-	ID        uuid.UUID         `json:"id" bun:"id,pk"`
-	SessionID uuid.UUID         `json:"sessionId" bun:"session_id,notnull"`
-	Sender    Sender            `json:"sender" bun:"sender,notnull"` // "user" or "assistant"
-	Content   string            `json:"content" bun:"content,notnull"`
-	Sources   []*SourceCitation `json:"sources,omitempty" bun:"rel:has-many,join:id=message_id"`
+	ID        uuid.UUID `json:"id" bun:"id,pk"`
+	SessionID uuid.UUID `json:"sessionId" bun:"session_id,notnull"`
+	Sender    Sender    `json:"sender" bun:"sender,notnull"` // "user" or "assistant"
+	Content   string    `json:"content" bun:"content,notnull"`
+
+	AttachedDocuments []*Document       `json:"attachedDocuments" bun:"m2m:message_document_rels,join:Message=Document"`
+	Sources           []*SourceCitation `json:"sources,omitempty" bun:"rel:has-many,join:id=message_id"`
 }

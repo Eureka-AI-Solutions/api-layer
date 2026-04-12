@@ -2,8 +2,10 @@ package repo_interfaces
 
 import (
 	"context"
+
 	"github.com/dimmig/api/models"
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 )
 
 type UserInterface interface {
@@ -18,25 +20,31 @@ type DocumentsInterface interface {
 	Update(ctx context.Context, document *models.Document) error
 	GetByID(ctx context.Context, id string) (*models.Document, error)
 	GetByUserID(ctx context.Context, userID string) ([]*models.Document, error)
-	Delete(ctx context.Context, id string) error
+	DeleteInTx(ctx context.Context, tx bun.Tx, id string) error
 }
 
 type ChatSessionInterface interface {
 	Create(ctx context.Context, chat *models.ChatSession) error
 	GetByID(ctx context.Context, id string) (*models.ChatSession, error)
 	Update(ctx context.Context, chat *models.ChatSession) error
-	Delete(ctx context.Context, id string) error
+	DeleteInTx(ctx context.Context, tx bun.Tx, id string) error
 	GetByUserID(ctx context.Context, userID string) ([]*models.ChatSession, error)
 }
 
 type ChatMessageInterface interface {
-	Create(ctx context.Context, chatMessage *models.Message) error
+	CreateInTx(ctx context.Context, tx bun.Tx, chatMessage *models.Message) error
 	GetByChatSessionID(ctx context.Context, chatSessionID string) ([]*models.Message, error)
-	DeleteByChatSessionID(ctx context.Context, chatSessionID string) error
+	DeleteByChatSessionIDInTx(ctx context.Context, tx bun.Tx, chatSessionID string) error
 }
 
 type SourceCitationInterface interface {
 	CreateBatch(ctx context.Context, sources []*models.SourceCitation) error
 	GetByMessageID(ctx context.Context, messageID string) ([]*models.SourceCitation, error)
 	GetDocumentUsageStats(ctx context.Context) ([]map[string]interface{}, error)
+}
+
+type MessageDocumentRelInterface interface {
+	CreateInTx(ctx context.Context, tx bun.Tx, rels []*models.MessageDocumentRel) error
+	DeleteBySessionIdInTx(ctx context.Context, tx bun.Tx, sessionId string) error
+	DeleteByDocumentIdInTx(ctx context.Context, tx bun.Tx, documentId string) error
 }

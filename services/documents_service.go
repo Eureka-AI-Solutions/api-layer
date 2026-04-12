@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -16,23 +17,30 @@ import (
 	"github.com/dimmig/api/repo/repo_interfaces"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
+	"github.com/uptrace/bun"
 )
 
 type DocumentsService struct {
-	documentsRepo  repo_interfaces.DocumentsInterface
-	gcsClient      *gcs_client.GCSClient
-	rabbitMQClient *rabbitmq_client.RabbitMQClient
+	db                     *bun.DB
+	documentsRepo          repo_interfaces.DocumentsInterface
+	messageDocumentRelRepo repo_interfaces.MessageDocumentRelInterface
+	gcsClient              *gcs_client.GCSClient
+	rabbitMQClient         *rabbitmq_client.RabbitMQClient
 }
 
 func NewDocumentsService(
+	db *bun.DB,
 	documentsRepo repo_interfaces.DocumentsInterface,
+	messageDocumentRelRepo repo_interfaces.MessageDocumentRelInterface,
 	gcsClient *gcs_client.GCSClient,
 	rabbitMQClient *rabbitmq_client.RabbitMQClient,
 ) *DocumentsService {
 	return &DocumentsService{
-		documentsRepo:  documentsRepo,
-		gcsClient:      gcsClient,
-		rabbitMQClient: rabbitMQClient,
+		documentsRepo:          documentsRepo,
+		messageDocumentRelRepo: messageDocumentRelRepo,
+		gcsClient:              gcsClient,
+		rabbitMQClient:         rabbitMQClient,
+		db:                     db,
 	}
 }
 
@@ -55,12 +63,17 @@ func (s *DocumentsService) UploadDocument(ctx context.Context, formData *multipa
 		return err
 	}
 
+	parsedUUID, err := uuid.Parse(*id)
+	if err != nil {
+		return err
+	}
+
 	documentToSave := models.Document{
 		Base: models.Base{
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		},
-		ID:       *id,
+		ID:       parsedUUID,
 		UserID:   userID,
 		Name:     formData.Filename,
 		Size:     formData.Size,
@@ -75,7 +88,7 @@ func (s *DocumentsService) UploadDocument(ctx context.Context, formData *multipa
 		return err
 	}
 
-	documentURL, err := s.gcsClient.GenerateSignedURL(documentToSave.ID, documentToSave.Ext)
+	documentURL, err := s.gcsClient.GenerateSignedURL(documentToSave.ID.String(), documentToSave.Ext)
 	if err != nil {
 		return err
 	}
@@ -84,7 +97,7 @@ func (s *DocumentsService) UploadDocument(ctx context.Context, formData *multipa
 		BaseEvent: rabbitmq_client.BaseEvent{
 			EventType: rabbitmq_client.DocumentCreated,
 		},
-		DocumentID: documentToSave.ID,
+		DocumentID: documentToSave.ID.String(),
 		Name:       documentToSave.Name,
 		Ext:        documentToSave.Ext,
 		Url:        documentURL,
@@ -102,7 +115,7 @@ func (s *DocumentsService) TriggerDocumentProcessing(ctx context.Context, docume
 		return err
 	}
 
-	documentURL, err := s.gcsClient.GenerateSignedURL(document.ID, document.Ext)
+	documentURL, err := s.gcsClient.GenerateSignedURL(document.ID.String(), document.Ext)
 	if err != nil {
 		return err
 	}
@@ -116,7 +129,7 @@ func (s *DocumentsService) TriggerDocumentProcessing(ctx context.Context, docume
 		BaseEvent: rabbitmq_client.BaseEvent{
 			EventType: rabbitmq_client.DocumentCreated,
 		},
-		DocumentID: document.ID,
+		DocumentID: document.ID.String(),
 		Name:       document.Name,
 		Ext:        ext,
 		Url:        documentURL,
@@ -158,14 +171,21 @@ func (s *DocumentsService) DeleteDocument(ctx context.Context, documentID string
 		return err
 	}
 
-	// delete from GCS
-	err = s.gcsClient.DeleteFile(ctx, document.ID)
+	// delete from DB
+	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
+		err = s.documentsRepo.DeleteInTx(ctx, tx, documentID)
+		if err != nil {
+			return err
+		}
+
+		return s.messageDocumentRelRepo.DeleteByDocumentIdInTx(ctx, tx, documentID)
+	})
 	if err != nil {
 		return err
 	}
 
-	// delete from DB
-	err = s.documentsRepo.Delete(ctx, documentID)
+	// delete from GCS
+	err = s.gcsClient.DeleteFile(ctx, document.ID.String())
 	if err != nil {
 		return err
 	}
@@ -175,7 +195,7 @@ func (s *DocumentsService) DeleteDocument(ctx context.Context, documentID string
 		BaseEvent: rabbitmq_client.BaseEvent{
 			EventType: rabbitmq_client.DocumentDeleted,
 		},
-		DocumentID: document.ID,
+		DocumentID: document.ID.String(),
 	})
 	if err != nil {
 		log.Err(err).Msg("Failed to publish document deleted event")
@@ -194,7 +214,7 @@ func (s *DocumentsService) GetDocumentSignedURL(ctx context.Context, documentID 
 		return nil, err
 	}
 
-	url, err := s.gcsClient.GenerateSignedURL(document.ID, document.Ext)
+	url, err := s.gcsClient.GenerateSignedURL(document.ID.String(), document.Ext)
 	if err != nil {
 		return nil, err
 	}

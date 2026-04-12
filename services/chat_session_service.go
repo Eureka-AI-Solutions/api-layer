@@ -2,24 +2,33 @@ package services
 
 import (
 	"context"
+	"database/sql"
+
 	"github.com/dimmig/api/models"
 	"github.com/dimmig/api/models/requests"
 	"github.com/dimmig/api/repo/repo_interfaces"
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 )
 
 type ChatSessionService struct {
-	chatSessionRepo repo_interfaces.ChatSessionInterface
-	chatMessageRepo repo_interfaces.ChatMessageInterface
+	db                     *bun.DB
+	chatSessionRepo        repo_interfaces.ChatSessionInterface
+	chatMessageRepo        repo_interfaces.ChatMessageInterface
+	messageDocumentRelRepo repo_interfaces.MessageDocumentRelInterface
 }
 
 func NewChatSessionService(
+	db *bun.DB,
 	chatSessionRepo repo_interfaces.ChatSessionInterface,
 	chatMessageRepo repo_interfaces.ChatMessageInterface,
+	messageDocumentRelRepo repo_interfaces.MessageDocumentRelInterface,
 ) *ChatSessionService {
 	return &ChatSessionService{
-		chatSessionRepo: chatSessionRepo,
-		chatMessageRepo: chatMessageRepo,
+		db:                     db,
+		chatSessionRepo:        chatSessionRepo,
+		chatMessageRepo:        chatMessageRepo,
+		messageDocumentRelRepo: messageDocumentRelRepo,
 	}
 }
 
@@ -43,12 +52,19 @@ func (s *ChatSessionService) GetChatSession(ctx context.Context, id string) (*mo
 }
 
 func (s *ChatSessionService) DeleteChatSessionAndMessages(ctx context.Context, id string) error {
-	err := s.chatSessionRepo.Delete(ctx, id)
-	if err != nil {
-		return nil
-	}
+	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
+		err := s.chatSessionRepo.DeleteInTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
 
-	return s.chatMessageRepo.DeleteByChatSessionID(ctx, id)
+		err = s.chatMessageRepo.DeleteByChatSessionIDInTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+
+		return s.messageDocumentRelRepo.DeleteBySessionIdInTx(ctx, tx, id)
+	})
 }
 
 func (s *ChatSessionService) ListChatSessionsByUserID(ctx context.Context, userID string) ([]*models.ChatSession, error) {

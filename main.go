@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 	"flag"
+	"log"
+	"time"
+
 	"github.com/dimmig/api/clients/gcs_client"
 	"github.com/dimmig/api/clients/rabbitmq_client"
 	"github.com/dimmig/api/config"
@@ -17,8 +20,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/viper"
 	"github.com/uptrace/bun/extra/bundebug"
-	"log"
-	"time"
 )
 
 func main() {
@@ -38,6 +39,9 @@ func main() {
 	runMigrations := flag.Bool("run-migrations", false, "Run database migrations")
 	flag.Parse()
 
+	// register m2m rels
+	db.RegisterModel((*models.MessageDocumentRel)(nil))
+
 	if *runMigrations {
 		migrator := migrations.NewUniversalMigrator(db)
 
@@ -47,6 +51,7 @@ func main() {
 			&models.ChatSession{},
 			&models.Message{},
 			&models.SourceCitation{},
+			&models.MessageDocumentRel{},
 		)
 		if err != nil {
 			log.Fatalf("Failed to run migrations: %v", err)
@@ -65,13 +70,14 @@ func main() {
 	chatSessionRepo := repo.NewChatSessionRepo(db)
 	chatMessageRepo := repo.NewChatMessageRepo(db)
 	sourceCitationRepo := repo.NewSourceCitationRepo(db)
+	messageDocumentRelRepo := repo.NewMessageDocumentRelRepo(db)
 
 	emailService := services.NewEmailService(viper.GetString("RESEND_API"))
 	userService := services.NewUserService(userRepo)
 	authService := services.NewAuthService(userRepo, emailService)
-	documentsService := services.NewDocumentsService(documentsRepo, gcsClient, rabbitClient)
-	chatSessionService := services.NewChatSessionService(chatSessionRepo, chatMessageRepo)
-	chatMessageService := services.NewChatMessageService(chatMessageRepo, chatSessionRepo, sourceCitationRepo, documentsService, rabbitClient)
+	documentsService := services.NewDocumentsService(db, documentsRepo, messageDocumentRelRepo, gcsClient, rabbitClient)
+	chatSessionService := services.NewChatSessionService(db, chatSessionRepo, chatMessageRepo, messageDocumentRelRepo)
+	chatMessageService := services.NewChatMessageService(db, chatMessageRepo, chatSessionRepo, sourceCitationRepo, documentsService, messageDocumentRelRepo, rabbitClient)
 	sourceCitationService := services.NewSourceCitationService(sourceCitationRepo)
 
 	authHandler := handlers.NewAuthHandler(authService, userService)

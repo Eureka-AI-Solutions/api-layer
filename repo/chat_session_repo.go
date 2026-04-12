@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+
 	"github.com/dimmig/api/models"
 	"github.com/uptrace/bun"
 )
@@ -48,8 +49,8 @@ func (r *ChatSessionRepo) Update(ctx context.Context, chat *models.ChatSession) 
 	return nil
 }
 
-func (r *ChatSessionRepo) Delete(ctx context.Context, id string) error {
-	_, err := r.db.NewDelete().
+func (r *ChatSessionRepo) DeleteInTx(ctx context.Context, tx bun.Tx, id string) error {
+	_, err := tx.NewDelete().
 		Model(&models.ChatSession{}).
 		Where("id = ?", id).
 		Exec(ctx)

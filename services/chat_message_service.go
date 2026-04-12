@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/dimmig/api/clients/rabbitmq_client"
 	"github.com/dimmig/api/models"
@@ -10,29 +11,36 @@ import (
 	"github.com/dimmig/api/repo/repo_interfaces"
 	"github.com/dimmig/api/services/service_interfaces"
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 )
 
 type ChatMessageService struct {
-	chatMessageRepo    repo_interfaces.ChatMessageInterface
-	chatSessionRepo    repo_interfaces.ChatSessionInterface
-	sourceCitationRepo repo_interfaces.SourceCitationInterface
-	documentsService   service_interfaces.DocumentServiceInterface
-	rabbitMQClient     *rabbitmq_client.RabbitMQClient
+	db                     *bun.DB
+	chatMessageRepo        repo_interfaces.ChatMessageInterface
+	chatSessionRepo        repo_interfaces.ChatSessionInterface
+	sourceCitationRepo     repo_interfaces.SourceCitationInterface
+	messageDocumentRelRepo repo_interfaces.MessageDocumentRelInterface
+	documentsService       service_interfaces.DocumentServiceInterface
+	rabbitMQClient         *rabbitmq_client.RabbitMQClient
 }
 
 func NewChatMessageService(
+	db *bun.DB,
 	chatMessageRepo repo_interfaces.ChatMessageInterface,
 	chatSessionRepo repo_interfaces.ChatSessionInterface,
 	sourceCitationRepo repo_interfaces.SourceCitationInterface,
 	documentsService service_interfaces.DocumentServiceInterface,
+	messageDocumentRelRepo repo_interfaces.MessageDocumentRelInterface,
 	rabbitMQClient *rabbitmq_client.RabbitMQClient,
 ) *ChatMessageService {
 	return &ChatMessageService{
-		chatMessageRepo:    chatMessageRepo,
-		chatSessionRepo:    chatSessionRepo,
-		sourceCitationRepo: sourceCitationRepo,
-		documentsService:   documentsService,
-		rabbitMQClient:     rabbitMQClient,
+		chatMessageRepo:        chatMessageRepo,
+		chatSessionRepo:        chatSessionRepo,
+		sourceCitationRepo:     sourceCitationRepo,
+		documentsService:       documentsService,
+		rabbitMQClient:         rabbitMQClient,
+		messageDocumentRelRepo: messageDocumentRelRepo,
+		db:                     db,
 	}
 }
 
@@ -67,7 +75,32 @@ func (s *ChatMessageService) CreateChatMessage(ctx context.Context, chatMessage 
 		Content:   chatMessage.Content,
 	}
 
-	err = s.chatMessageRepo.Create(ctx, message)
+	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
+		err = s.chatMessageRepo.CreateInTx(ctx, tx, message)
+		if err != nil {
+			return err
+		}
+
+		var rels []*models.MessageDocumentRel
+		for _, docID := range chatMessage.DocumentIDs {
+			if docID == nil {
+				continue
+			}
+
+			rels = append(rels, &models.MessageDocumentRel{
+				SessionID:  sessionID,
+				MessageID:  message.ID,
+				DocumentID: *docID,
+			})
+		}
+
+		if len(rels) == 0 {
+			return nil
+		}
+
+		return s.messageDocumentRelRepo.CreateInTx(ctx, tx, rels)
+	})
+
 	if err != nil {
 		return nil, err
 	}

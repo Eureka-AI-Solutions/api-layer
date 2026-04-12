@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+
 	"github.com/dimmig/api/models"
 	"github.com/uptrace/bun"
 )
@@ -14,8 +15,8 @@ func NewChatMessageRepo(db *bun.DB) *ChatMessageRepo {
 	return &ChatMessageRepo{db: db}
 }
 
-func (r *ChatMessageRepo) Create(ctx context.Context, chatMessage *models.Message) error {
-	_, err := r.db.NewInsert().
+func (r *ChatMessageRepo) CreateInTx(ctx context.Context, tx bun.Tx, chatMessage *models.Message) error {
+	_, err := tx.NewInsert().
 		Model(chatMessage).
 		Exec(ctx)
 	if err != nil {
@@ -30,6 +31,7 @@ func (r *ChatMessageRepo) GetByChatSessionID(ctx context.Context, chatSessionID 
 	err := r.db.NewSelect().
 		Model(&messages).
 		Relation("Sources").
+		Relation("AttachedDocuments").
 		Where("session_id = ?", chatSessionID).
 		Order("created_at ASC").
 		Scan(ctx)
@@ -39,8 +41,8 @@ func (r *ChatMessageRepo) GetByChatSessionID(ctx context.Context, chatSessionID 
 	return messages, nil
 }
 
-func (r *ChatMessageRepo) DeleteByChatSessionID(ctx context.Context, chatSessionID string) error {
-	_, err := r.db.NewDelete().
+func (r *ChatMessageRepo) DeleteByChatSessionIDInTx(ctx context.Context, tx bun.Tx, chatSessionID string) error {
+	_, err := tx.NewDelete().
 		Model(&models.Message{}).
 		Where("session_id = ?", chatSessionID).
 		Exec(ctx)
