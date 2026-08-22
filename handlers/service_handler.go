@@ -211,6 +211,29 @@ func (h *ServiceHandler) UpdateDocumentStatus(g *gin.Context) {
 	g.JSON(200, gin.H{"status": "ok"})
 }
 
+// SaveDocumentContent stores the text the AI layer extracted while ingesting a
+// document, so citation offsets have something to point into.
+func (h *ServiceHandler) SaveDocumentContent(g *gin.Context) {
+	service := g.GetString("service")
+	if service != "ai-layer" {
+		g.JSON(401, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	var payload requests.SaveDocumentContentRequest
+	if err := g.ShouldBindJSON(&payload); err != nil {
+		g.JSON(400, gin.H{"error": "invalid request payload"})
+		return
+	}
+
+	if err := h.documentService.SaveDocumentContent(g.Request.Context(), payload.DocumentID, payload.Content); err != nil {
+		g.JSON(500, gin.H{"error": "failed to save document content"})
+		return
+	}
+
+	g.JSON(200, gin.H{"status": "ok"})
+}
+
 func (h *ServiceHandler) GetUserDocuments(g *gin.Context) {
 	service := g.GetString("service")
 	if service != "ai-layer" {

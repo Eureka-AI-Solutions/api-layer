@@ -40,6 +40,8 @@ type DocumentServiceInterface interface {
 	GetDocumentsByUserID(ctx context.Context, userID uuid.UUID) ([]*models.Document, error)
 	GetDocumentSignedURL(ctx context.Context, documentID string) (*string, error)
 	GetDocumentDetails(ctx context.Context, documentID string) (*models.Document, error)
+	SaveDocumentContent(ctx context.Context, documentID string, content string) error
+	GetDocumentContent(ctx context.Context, documentID string, userID uuid.UUID) (*responses.DocumentContentResponse, error)
 }
 
 type ChatSessionServiceInterface interface {

@@ -11,6 +11,7 @@ func ServiceRoutes(rg *gin.RouterGroup, serviceHandler *handlers.ServiceHandler)
 	rg.POST("/citations", serviceHandler.CreateCitations)
 	rg.PATCH("/chat/:chat_session_id/update-title", serviceHandler.UpdateChatTitle)
 	rg.PATCH("/document/status", serviceHandler.UpdateDocumentStatus)
+	rg.POST("/document/content", serviceHandler.SaveDocumentContent)
 	rg.GET("/chat/:chat_session_id", serviceHandler.GetChatSession)
 	rg.GET("/user/:user_id/documents", serviceHandler.GetUserDocuments)
 }

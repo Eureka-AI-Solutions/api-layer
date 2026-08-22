@@ -52,6 +52,7 @@ func main() {
 			&models.Message{},
 			&models.SourceCitation{},
 			&models.MessageDocumentRel{},
+			&models.DocumentContent{},
 		)
 		if err != nil {
 			log.Fatalf("Failed to run migrations: %v", err)
@@ -67,6 +68,7 @@ func main() {
 
 	userRepo := repo.NewUserRepo(db)
 	documentsRepo := repo.NewDocumentsRepo(db)
+	documentContentRepo := repo.NewDocumentContentRepo(db)
 	chatSessionRepo := repo.NewChatSessionRepo(db)
 	chatMessageRepo := repo.NewChatMessageRepo(db)
 	sourceCitationRepo := repo.NewSourceCitationRepo(db)
@@ -75,7 +77,7 @@ func main() {
 	emailService := services.NewEmailService(viper.GetString("RESEND_API"))
 	userService := services.NewUserService(userRepo)
 	authService := services.NewAuthService(userRepo, emailService)
-	documentsService := services.NewDocumentsService(db, documentsRepo, messageDocumentRelRepo, gcsClient, rabbitClient)
+	documentsService := services.NewDocumentsService(db, documentsRepo, documentContentRepo, messageDocumentRelRepo, gcsClient, rabbitClient)
 	chatSessionService := services.NewChatSessionService(db, chatSessionRepo, chatMessageRepo, messageDocumentRelRepo)
 	chatMessageService := services.NewChatMessageService(db, chatMessageRepo, chatSessionRepo, sourceCitationRepo, documentsService, messageDocumentRelRepo, rabbitClient)
 	sourceCitationService := services.NewSourceCitationService(sourceCitationRepo)

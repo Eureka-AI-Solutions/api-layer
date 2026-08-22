@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -14,15 +15,24 @@ import (
 	"github.com/dimmig/api/clients/rabbitmq_client"
 	"github.com/dimmig/api/models"
 	"github.com/dimmig/api/models/requests"
+	"github.com/dimmig/api/models/responses"
 	"github.com/dimmig/api/repo/repo_interfaces"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"github.com/uptrace/bun"
 )
 
+var (
+	// ErrDocumentForbidden is returned when a user asks for a document they do not own.
+	ErrDocumentForbidden = errors.New("document does not belong to user")
+	// ErrDocumentContentMissing is returned when a document has no extracted text stored yet.
+	ErrDocumentContentMissing = errors.New("document content not available")
+)
+
 type DocumentsService struct {
 	db                     *bun.DB
 	documentsRepo          repo_interfaces.DocumentsInterface
+	documentContentRepo    repo_interfaces.DocumentContentInterface
 	messageDocumentRelRepo repo_interfaces.MessageDocumentRelInterface
 	gcsClient              *gcs_client.GCSClient
 	rabbitMQClient         *rabbitmq_client.RabbitMQClient
@@ -31,17 +41,63 @@ type DocumentsService struct {
 func NewDocumentsService(
 	db *bun.DB,
 	documentsRepo repo_interfaces.DocumentsInterface,
+	documentContentRepo repo_interfaces.DocumentContentInterface,
 	messageDocumentRelRepo repo_interfaces.MessageDocumentRelInterface,
 	gcsClient *gcs_client.GCSClient,
 	rabbitMQClient *rabbitmq_client.RabbitMQClient,
 ) *DocumentsService {
 	return &DocumentsService{
 		documentsRepo:          documentsRepo,
+		documentContentRepo:    documentContentRepo,
 		messageDocumentRelRepo: messageDocumentRelRepo,
 		gcsClient:              gcsClient,
 		rabbitMQClient:         rabbitMQClient,
 		db:                     db,
 	}
+}
+
+// SaveDocumentContent stores the extracted text the AI layer produced during
+// ingestion. Citation offsets are relative to exactly this string.
+func (s *DocumentsService) SaveDocumentContent(ctx context.Context, documentID string, content string) error {
+	docUUID, err := uuid.Parse(documentID)
+	if err != nil {
+		return err
+	}
+
+	now := time.Now()
+	return s.documentContentRepo.Upsert(ctx, &models.DocumentContent{
+		Base:       models.Base{CreatedAt: now, UpdatedAt: now},
+		ID:         uuid.New(),
+		DocumentID: docUUID,
+		Content:    content,
+	})
+}
+
+// GetDocumentContent returns the extracted text for a document, verifying the
+// caller owns it.
+func (s *DocumentsService) GetDocumentContent(ctx context.Context, documentID string, userID uuid.UUID) (*responses.DocumentContentResponse, error) {
+	document, err := s.documentsRepo.GetByID(ctx, documentID)
+	if err != nil {
+		return nil, err
+	}
+	if document.UserID != userID {
+		return nil, ErrDocumentForbidden
+	}
+
+	content, err := s.documentContentRepo.GetByDocumentID(ctx, documentID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrDocumentContentMissing
+		}
+		return nil, err
+	}
+
+	return &responses.DocumentContentResponse{
+		DocumentID: document.ID.String(),
+		Name:       document.Name,
+		Ext:        document.Ext,
+		Content:    content.Content,
+	}, nil
 }
 
 func (s *DocumentsService) UploadDocument(ctx context.Context, formData *multipart.FileHeader, userID uuid.UUID) error {
@@ -175,6 +231,10 @@ func (s *DocumentsService) DeleteDocument(ctx context.Context, documentID string
 	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
 		err = s.documentsRepo.DeleteInTx(ctx, tx, documentID)
 		if err != nil {
+			return err
+		}
+
+		if err = s.documentContentRepo.DeleteInTx(ctx, tx, documentID); err != nil {
 			return err
 		}
 

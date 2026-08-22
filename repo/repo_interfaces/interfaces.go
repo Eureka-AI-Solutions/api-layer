@@ -23,6 +23,12 @@ type DocumentsInterface interface {
 	DeleteInTx(ctx context.Context, tx bun.Tx, id string) error
 }
 
+type DocumentContentInterface interface {
+	Upsert(ctx context.Context, content *models.DocumentContent) error
+	GetByDocumentID(ctx context.Context, documentID string) (*models.DocumentContent, error)
+	DeleteInTx(ctx context.Context, tx bun.Tx, documentID string) error
+}
+
 type ChatSessionInterface interface {
 	Create(ctx context.Context, chat *models.ChatSession) error
 	GetByID(ctx context.Context, id string) (*models.ChatSession, error)

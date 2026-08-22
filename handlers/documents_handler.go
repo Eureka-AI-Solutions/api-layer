@@ -2,10 +2,12 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 
 	"github.com/dimmig/api/internal/sse"
 	"github.com/dimmig/api/models/requests"
 	"github.com/dimmig/api/models/responses"
+	"github.com/dimmig/api/services"
 	"github.com/dimmig/api/services/service_interfaces"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -115,6 +117,43 @@ func (d *DocumentsHandler) GetDetails(g *gin.Context) {
 	}
 
 	g.JSON(200, document)
+}
+
+// GetContent returns the extracted text of a document. The dashboard renders
+// this and highlights the character range a citation points at.
+func (d *DocumentsHandler) GetContent(g *gin.Context) {
+	documentID := g.Param("document_id")
+	if documentID == "" {
+		g.JSON(400, gin.H{"error": "Document ID is required"})
+		return
+	}
+
+	userIDCtx := g.GetString("user_id")
+	if userIDCtx == "" {
+		g.JSON(401, gin.H{"error": "missing user id"})
+		return
+	}
+
+	userID, err := uuid.Parse(userIDCtx)
+	if err != nil {
+		g.JSON(400, gin.H{"error": "invalid user id"})
+		return
+	}
+
+	content, err := d.documentsService.GetDocumentContent(g.Request.Context(), documentID, userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, services.ErrDocumentForbidden):
+			g.JSON(403, gin.H{"error": "Document does not belong to user"})
+		case errors.Is(err, services.ErrDocumentContentMissing):
+			g.JSON(404, gin.H{"error": "No extracted text available for this document"})
+		default:
+			g.JSON(500, gin.H{"error": "Failed to retrieve document content"})
+		}
+		return
+	}
+
+	g.JSON(200, content)
 }
 
 func (d *DocumentsHandler) Update(g *gin.Context) {

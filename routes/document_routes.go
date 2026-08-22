@@ -10,6 +10,7 @@ func DocumentRoutes(rg *gin.RouterGroup, documentsHandler *handlers.DocumentsHan
 	rg.GET("/stream/status", documentsHandler.StreamStatus)
 	rg.GET("/:document_id", documentsHandler.Get)
 	rg.GET("/:document_id/details", documentsHandler.GetDetails)
+	rg.GET("/:document_id/content", documentsHandler.GetContent)
 	rg.POST("/upload", documentsHandler.Upload)
 	rg.POST("/:document_id/retry-processing", documentsHandler.RetryProcessing)
 	rg.PATCH("/:document_id", documentsHandler.Update)
