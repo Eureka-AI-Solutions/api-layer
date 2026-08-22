@@ -24,6 +24,13 @@ func (s *SourceCitationService) CreateCitations(ctx context.Context, req *reques
 
 	citations := make([]*models.SourceCitation, len(req.Citations))
 	for i, c := range req.Citations {
+		// -1 marks "no offset available" so the client can tell a genuine
+		// offset of 0 apart from a chunk that was indexed without offsets.
+		startChar, endChar := -1, -1
+		if c.StartChar != nil && c.EndChar != nil && *c.EndChar > *c.StartChar {
+			startChar, endChar = *c.StartChar, *c.EndChar
+		}
+
 		citations[i] = &models.SourceCitation{
 			ID:              uuid.New(),
 			MessageID:       msgID,
@@ -33,6 +40,11 @@ func (s *SourceCitationService) CreateCitations(ctx context.Context, req *reques
 			RelevanceScore:  c.RelevanceScore,
 			ConfidenceScore: c.RelevanceScore, // Use relevance as confidence
 			Position:        c.Position,
+			ChunkID:         c.ChunkID,
+			StartChar:       startChar,
+			EndChar:         endChar,
+			Page:            c.Page,
+			SectionPath:     c.SectionPath,
 		}
 	}
 

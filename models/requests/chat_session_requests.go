@@ -41,6 +41,12 @@ type CitationPayload struct {
 	TotalChunks    int     `json:"total_chunks"`
 	RelevanceScore float64 `json:"relevance_score"`
 	Position       int     `json:"position"`
+
+	ChunkID     string `json:"chunk_id"`
+	StartChar   *int   `json:"start_char"`
+	EndChar     *int   `json:"end_char"`
+	Page        int    `json:"page"`
+	SectionPath string `json:"section_path"`
 }
 
 type CreateCitationsRequest struct {
