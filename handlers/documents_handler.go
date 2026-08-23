@@ -220,7 +220,8 @@ func (d *DocumentsHandler) StreamStatus(g *gin.Context) {
 
 	defer func() {
 		sse.Manager.RemoveConnection(channelKey, statusChan)
-		close(statusChan)
+		// See chat_session_handler: the receiver must not close a channel the
+		// manager may still be sending on.
 	}()
 
 	g.SSEvent("connected", userID.String())

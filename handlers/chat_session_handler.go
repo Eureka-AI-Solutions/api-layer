@@ -176,7 +176,9 @@ func (h *ChatSessionHandler) StreamChatResponse(g *gin.Context) {
 
 	defer func() {
 		sse.Manager.RemoveConnection(messageID, chunkChan)
-		close(chunkChan)
+		// Deliberately not closed: Broadcast is the sender, and a sender may still
+		// hold a reference from before the removal. Closing here races into a
+		// "send on closed channel" panic that drops a token mid-stream.
 	}()
 
 	g.SSEvent("connected", messageID)
@@ -242,7 +244,7 @@ func (h *ChatSessionHandler) StreamTitleUpdates(g *gin.Context) {
 
 	defer func() {
 		sse.Manager.RemoveConnection(sessionID, titleChan)
-		close(titleChan)
+		// See the note above: the receiver must not close a channel the manager sends on.
 	}()
 
 	g.SSEvent("connected", sessionID)
