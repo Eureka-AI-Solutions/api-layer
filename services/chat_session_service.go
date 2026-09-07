@@ -3,12 +3,18 @@ package services
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	"github.com/dimmig/api/models"
 	"github.com/dimmig/api/models/requests"
 	"github.com/dimmig/api/repo/repo_interfaces"
 	"github.com/google/uuid"
 	"github.com/uptrace/bun"
+)
+
+var (
+	ErrChatSessionNotFound  = errors.New("chat session not found")
+	ErrChatSessionForbidden = errors.New("chat session does not belong to user")
 )
 
 type ChatSessionService struct {
@@ -39,12 +45,31 @@ func (s *ChatSessionService) CreateChatSession(ctx context.Context, req *request
 	}
 
 	chatSession := &models.ChatSession{
-		ID:     uuid.New(),
-		UserID: userID,
-		Title:  req.Title,
+		ID:           uuid.New(),
+		UserID:       userID,
+		Title:        req.Title,
+		SocraticMode: req.SocraticMode,
 	}
 
 	return s.chatSessionRepo.Create(ctx, chatSession)
+}
+
+// SetSocraticMode toggles Socratic answering for a session; owner-only.
+func (s *ChatSessionService) SetSocraticMode(ctx context.Context, id, userID string, socratic bool) error {
+	chatSession, err := s.chatSessionRepo.GetByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrChatSessionNotFound
+		}
+		return err
+	}
+
+	if chatSession.UserID.String() != userID {
+		return ErrChatSessionForbidden
+	}
+
+	chatSession.SocraticMode = socratic
+	return s.chatSessionRepo.Update(ctx, chatSession)
 }
 
 func (s *ChatSessionService) GetChatSession(ctx context.Context, id string) (*models.ChatSession, error) {

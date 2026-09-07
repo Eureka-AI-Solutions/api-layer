@@ -2,10 +2,12 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/dimmig/api/internal/sse"
 	"github.com/dimmig/api/models/requests"
+	"github.com/dimmig/api/services"
 	"github.com/dimmig/api/services/service_interfaces"
 	"github.com/gin-gonic/gin"
 )
@@ -82,6 +84,41 @@ func (h *ChatSessionHandler) Delete(g *gin.Context) {
 	}
 
 	g.JSON(200, gin.H{"message": "chat session deleted successfully"})
+}
+
+func (h *ChatSessionHandler) UpdateMode(g *gin.Context) {
+	userIDCtx := g.GetString("user_id")
+	if userIDCtx == "" {
+		g.JSON(401, gin.H{"error": "missing user id"})
+		return
+	}
+
+	chatSessionID := g.Param("chat_session_id")
+	if chatSessionID == "" {
+		g.JSON(400, gin.H{"error": "chat session id is required"})
+		return
+	}
+
+	var payload requests.UpdateChatSessionModeRequest
+	if err := g.ShouldBindJSON(&payload); err != nil {
+		g.JSON(400, gin.H{"error": "invalid request payload"})
+		return
+	}
+
+	err := h.chatSessionService.SetSocraticMode(g.Request.Context(), chatSessionID, userIDCtx, payload.SocraticMode)
+	if err != nil {
+		switch {
+		case errors.Is(err, services.ErrChatSessionForbidden):
+			g.JSON(403, gin.H{"error": "chat session does not belong to user"})
+		case errors.Is(err, services.ErrChatSessionNotFound):
+			g.JSON(404, gin.H{"error": "chat session not found"})
+		default:
+			g.JSON(500, gin.H{"error": "failed to update chat mode"})
+		}
+		return
+	}
+
+	g.JSON(200, gin.H{"status": "ok"})
 }
 
 func (h *ChatSessionHandler) ListByUser(g *gin.Context) {

@@ -44,6 +44,7 @@ func main() {
 
 	if *runMigrations {
 		migrator := migrations.NewUniversalMigrator(db)
+		migrations.ConfigureQuizSchema(migrator)
 
 		err := migrator.MigrateAll(ctx,
 			&models.User{},
@@ -53,6 +54,9 @@ func main() {
 			&models.SourceCitation{},
 			&models.MessageDocumentRel{},
 			&models.DocumentContent{},
+			&models.Quiz{},
+			&models.QuizQuestion{},
+			&models.QuizAttempt{},
 		)
 		if err != nil {
 			log.Fatalf("Failed to run migrations: %v", err)
@@ -73,6 +77,9 @@ func main() {
 	chatMessageRepo := repo.NewChatMessageRepo(db)
 	sourceCitationRepo := repo.NewSourceCitationRepo(db)
 	messageDocumentRelRepo := repo.NewMessageDocumentRelRepo(db)
+	quizRepo := repo.NewQuizRepo(db)
+	quizQuestionRepo := repo.NewQuizQuestionRepo(db)
+	quizAttemptRepo := repo.NewQuizAttemptRepo(db)
 
 	emailService := services.NewEmailService(viper.GetString("RESEND_API"))
 	userService := services.NewUserService(userRepo)
@@ -81,12 +88,14 @@ func main() {
 	chatSessionService := services.NewChatSessionService(db, chatSessionRepo, chatMessageRepo, messageDocumentRelRepo)
 	chatMessageService := services.NewChatMessageService(db, chatMessageRepo, chatSessionRepo, sourceCitationRepo, documentsService, messageDocumentRelRepo, rabbitClient)
 	sourceCitationService := services.NewSourceCitationService(sourceCitationRepo)
+	quizService := services.NewQuizService(quizRepo, quizQuestionRepo, quizAttemptRepo, documentsRepo, rabbitClient)
 
 	authHandler := handlers.NewAuthHandler(authService, userService)
 	userHandler := handlers.NewUserHandler(userService)
 	documentsHandler := handlers.NewDocumentsHandler(documentsService)
 	chatSessionHandler := handlers.NewChatSessionHandler(chatSessionService, chatMessageService)
-	serviceHandler := handlers.NewServiceHandler(chatMessageService, chatSessionService, sourceCitationService, documentsService)
+	quizHandler := handlers.NewQuizHandler(quizService)
+	serviceHandler := handlers.NewServiceHandler(chatMessageService, chatSessionService, sourceCitationService, documentsService, quizService)
 
 	r := gin.Default()
 	r.Use(cors.New(cors.Config{
@@ -97,6 +106,10 @@ func main() {
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
 	}))
+
+	r.GET("/health", func(c *gin.Context) {
+		c.JSON(200, gin.H{"status": "ok"})
+	})
 
 	apiV1 := r.Group("/api/v1")
 	routes.AuthRoutes(apiV1, authHandler)
@@ -112,6 +125,10 @@ func main() {
 	chatSessionsGroup := apiV1.Group("/chat")
 	chatSessionsGroup.Use(middleware.AuthMiddleware())
 	routes.ChatSessionRoutes(chatSessionsGroup, chatSessionHandler)
+
+	quizzesGroup := apiV1.Group("/quizzes")
+	quizzesGroup.Use(middleware.AuthMiddleware())
+	routes.QuizRoutes(quizzesGroup, quizHandler)
 
 	// Responses from AI service layer
 	serviceGroup := apiV1.Group("/service")

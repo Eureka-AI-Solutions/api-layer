@@ -12,6 +12,7 @@ const (
 	ChatMessageDeleted MessageRoutingKey = "chat_message_deleted"
 	DocumentCreated    MessageRoutingKey = "document_created"
 	DocumentDeleted    MessageRoutingKey = "document_deleted"
+	QuizRequested      MessageRoutingKey = "quiz_requested"
 )
 
 type BaseEvent struct {
@@ -45,10 +46,21 @@ type CreateChatMessageEvent struct {
 	Content      string        `json:"content"`
 	History      []ChatMessage `json:"history,omitempty"`
 	DocumentIDs  []*uuid.UUID  `json:"document_ids,omitempty"`
+	SocraticMode bool          `json:"socratic_mode"`
 }
 
 type DeleteChatMessageEvent struct {
 	BaseEvent
 	SessionID string `json:"session_id"`
 	MessageID string `json:"message_id"`
+}
+
+type QuizRequestedEvent struct {
+	BaseEvent
+	QuizID       string   `json:"quiz_id"`
+	UserID       string   `json:"user_id"`
+	DocumentIDs  []string `json:"document_ids"`
+	NumQuestions int      `json:"num_questions"`
+	Difficulty   string   `json:"difficulty"`
+	Topic        string   `json:"topic"`
 }

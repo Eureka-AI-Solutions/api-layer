@@ -6,18 +6,24 @@ import (
 )
 
 type CreateChatSessionRequest struct {
-	UserID string `json:"userId" binding:"required,uuid4"`
-	Title  string `json:"title" binding:"required"`
+	UserID       string `json:"userId" binding:"required,uuid4"`
+	Title        string `json:"title" binding:"required"`
+	SocraticMode bool   `json:"socraticMode"`
 }
 
 type AddChatMessageRequest struct {
-	Sender      models.Sender `json:"sender" binding:"required"`
-	Content     string        `json:"content" binding:"required"`
-	Title       string        `json:"title"`
-	SessionID   string        `json:"sessionId"`
-	MessageID   string        `json:"messageId"`
-	UserID      string        `json:"userId"`
-	DocumentIDs []*uuid.UUID  `json:"documentIds"`
+	Sender       models.Sender `json:"sender" binding:"required"`
+	Content      string        `json:"content" binding:"required"`
+	Title        string        `json:"title"`
+	SessionID    string        `json:"sessionId"`
+	MessageID    string        `json:"messageId"`
+	UserID       string        `json:"userId"`
+	DocumentIDs  []*uuid.UUID  `json:"documentIds"`
+	SocraticMode bool          `json:"socraticMode"`
+}
+
+type UpdateChatSessionModeRequest struct {
+	SocraticMode bool `json:"socraticMode"`
 }
 
 type StreamChunkPayload struct {

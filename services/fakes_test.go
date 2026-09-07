@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/dimmig/api/clients/rabbitmq_client"
 	"github.com/dimmig/api/models"
 	"github.com/google/uuid"
 	"github.com/uptrace/bun"
@@ -137,4 +138,168 @@ func (r *fakeCitationRepo) last() []*models.SourceCitation {
 
 func mustUUID(s string) uuid.UUID {
 	return uuid.MustParse(s)
+}
+
+type fakeChatSessionRepo struct {
+	sessions map[string]*models.ChatSession
+	updated  []*models.ChatSession
+}
+
+func newFakeChatSessionRepo(sessions ...*models.ChatSession) *fakeChatSessionRepo {
+	r := &fakeChatSessionRepo{sessions: map[string]*models.ChatSession{}}
+	for _, s := range sessions {
+		r.sessions[s.ID.String()] = s
+	}
+	return r
+}
+
+func (r *fakeChatSessionRepo) Create(_ context.Context, s *models.ChatSession) error {
+	r.sessions[s.ID.String()] = s
+	return nil
+}
+
+func (r *fakeChatSessionRepo) GetByID(_ context.Context, id string) (*models.ChatSession, error) {
+	s, ok := r.sessions[id]
+	if !ok {
+		return nil, sql.ErrNoRows
+	}
+	return s, nil
+}
+
+func (r *fakeChatSessionRepo) Update(_ context.Context, s *models.ChatSession) error {
+	r.updated = append(r.updated, s)
+	r.sessions[s.ID.String()] = s
+	return nil
+}
+
+func (r *fakeChatSessionRepo) DeleteInTx(_ context.Context, _ bun.Tx, id string) error {
+	delete(r.sessions, id)
+	return nil
+}
+
+func (r *fakeChatSessionRepo) GetByUserID(_ context.Context, userID string) ([]*models.ChatSession, error) {
+	var out []*models.ChatSession
+	for _, s := range r.sessions {
+		if s.UserID.String() == userID {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+type fakePublisher struct {
+	published []publishedMessage
+	err       error
+}
+
+type publishedMessage struct {
+	key  rabbitmq_client.MessageRoutingKey
+	data any
+}
+
+func (p *fakePublisher) PublishMessage(_ context.Context, key rabbitmq_client.MessageRoutingKey, data any) error {
+	if p.err != nil {
+		return p.err
+	}
+	p.published = append(p.published, publishedMessage{key: key, data: data})
+	return nil
+}
+
+type fakeQuizRepo struct {
+	quizzes   map[string]*models.Quiz
+	createErr error
+	deleted   []string
+}
+
+func newFakeQuizRepo(quizzes ...*models.Quiz) *fakeQuizRepo {
+	r := &fakeQuizRepo{quizzes: map[string]*models.Quiz{}}
+	for _, q := range quizzes {
+		r.quizzes[q.ID.String()] = q
+	}
+	return r
+}
+
+func (r *fakeQuizRepo) Create(_ context.Context, quiz *models.Quiz) error {
+	if r.createErr != nil {
+		return r.createErr
+	}
+	r.quizzes[quiz.ID.String()] = quiz
+	return nil
+}
+
+func (r *fakeQuizRepo) GetByID(_ context.Context, id string) (*models.Quiz, error) {
+	q, ok := r.quizzes[id]
+	if !ok {
+		return nil, sql.ErrNoRows
+	}
+	return q, nil
+}
+
+func (r *fakeQuizRepo) GetByUserID(_ context.Context, userID string) ([]*models.Quiz, error) {
+	var out []*models.Quiz
+	for _, q := range r.quizzes {
+		if q.UserID.String() == userID {
+			out = append(out, q)
+		}
+	}
+	return out, nil
+}
+
+func (r *fakeQuizRepo) UpdateStatus(_ context.Context, id string, status models.QuizStatus, errMsg string) error {
+	q, ok := r.quizzes[id]
+	if !ok {
+		return sql.ErrNoRows
+	}
+	q.Status = status
+	q.Error = errMsg
+	return nil
+}
+
+func (r *fakeQuizRepo) Delete(_ context.Context, id string) error {
+	r.deleted = append(r.deleted, id)
+	delete(r.quizzes, id)
+	return nil
+}
+
+type fakeQuizQuestionRepo struct {
+	byQuiz map[string][]*models.QuizQuestion
+}
+
+func newFakeQuizQuestionRepo() *fakeQuizQuestionRepo {
+	return &fakeQuizQuestionRepo{byQuiz: map[string][]*models.QuizQuestion{}}
+}
+
+func (r *fakeQuizQuestionRepo) CreateBatch(_ context.Context, questions []*models.QuizQuestion) error {
+	for _, q := range questions {
+		r.byQuiz[q.QuizID.String()] = append(r.byQuiz[q.QuizID.String()], q)
+	}
+	return nil
+}
+
+func (r *fakeQuizQuestionRepo) GetByQuizID(_ context.Context, quizID string) ([]*models.QuizQuestion, error) {
+	return r.byQuiz[quizID], nil
+}
+
+type fakeQuizAttemptRepo struct {
+	attempts []*models.QuizAttempt
+}
+
+func (r *fakeQuizAttemptRepo) Create(_ context.Context, attempt *models.QuizAttempt) error {
+	r.attempts = append(r.attempts, attempt)
+	return nil
+}
+
+func (r *fakeQuizAttemptRepo) GetByQuizAndUser(_ context.Context, quizID, userID string) ([]*models.QuizAttempt, error) {
+	var out []*models.QuizAttempt
+	for _, a := range r.attempts {
+		if a.QuizID.String() == quizID && a.UserID.String() == userID {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+func (r *fakeQuizAttemptRepo) ExistsForQuizAndUser(_ context.Context, quizID, userID string) (bool, error) {
+	got, _ := r.GetByQuizAndUser(context.Background(), quizID, userID)
+	return len(got) > 0, nil
 }

@@ -2,9 +2,12 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
+
 	"github.com/dimmig/api/internal/sse"
 	"github.com/dimmig/api/models"
 	"github.com/dimmig/api/models/requests"
+	"github.com/dimmig/api/services"
 	"github.com/dimmig/api/services/service_interfaces"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -15,6 +18,7 @@ type ServiceHandler struct {
 	chatSessionService    service_interfaces.ChatSessionServiceInterface
 	sourceCitationService service_interfaces.SourceCitationServiceInterface
 	documentService       service_interfaces.DocumentServiceInterface
+	quizService           service_interfaces.QuizServiceInterface
 }
 
 func NewServiceHandler(
@@ -22,12 +26,14 @@ func NewServiceHandler(
 	chatSessionService service_interfaces.ChatSessionServiceInterface,
 	sourceCitationService service_interfaces.SourceCitationServiceInterface,
 	documentService service_interfaces.DocumentServiceInterface,
+	quizService service_interfaces.QuizServiceInterface,
 ) *ServiceHandler {
 	return &ServiceHandler{
 		chatMessageService:    chatMessageService,
 		chatSessionService:    chatSessionService,
 		sourceCitationService: sourceCitationService,
 		documentService:       documentService,
+		quizService:           quizService,
 	}
 }
 
@@ -232,6 +238,58 @@ func (h *ServiceHandler) SaveDocumentContent(g *gin.Context) {
 	}
 
 	g.JSON(200, gin.H{"status": "ok"})
+}
+
+// ReceiveQuizQuestions applies the AI layer's generation result and broadcasts the new status on quiz:<id>.
+func (h *ServiceHandler) ReceiveQuizQuestions(g *gin.Context) {
+	if g.GetString("service") != "ai-layer" {
+		g.JSON(401, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	quizID := g.Param("id")
+	if quizID == "" {
+		g.JSON(400, gin.H{"error": "quiz id is required"})
+		return
+	}
+
+	var payload requests.ReceiveQuizQuestionsRequest
+	if err := g.ShouldBindJSON(&payload); err != nil {
+		g.JSON(400, gin.H{"error": "invalid request payload"})
+		return
+	}
+
+	if payload.Error != "" {
+		if err := h.quizService.MarkFailed(g.Request.Context(), quizID, payload.Error); err != nil {
+			writeQuizCallbackError(g, err)
+			return
+		}
+		broadcastQuizStatus(quizID, "failed")
+		g.JSON(200, gin.H{"status": "ok"})
+		return
+	}
+
+	if err := h.quizService.AddQuestions(g.Request.Context(), quizID, payload.Questions); err != nil {
+		writeQuizCallbackError(g, err)
+		return
+	}
+	broadcastQuizStatus(quizID, "ready")
+	g.JSON(200, gin.H{"status": "ok"})
+}
+
+func broadcastQuizStatus(quizID, status string) {
+	sse.Manager.Broadcast("quiz:"+quizID, sse.StreamMessage{Type: "status", Content: status})
+}
+
+func writeQuizCallbackError(g *gin.Context, err error) {
+	switch {
+	case errors.Is(err, services.ErrQuizNotFound):
+		g.JSON(404, gin.H{"error": err.Error()})
+	case errors.Is(err, services.ErrQuizValidation):
+		g.JSON(400, gin.H{"error": err.Error()})
+	default:
+		g.JSON(500, gin.H{"error": "failed to apply quiz questions"})
+	}
 }
 
 func (h *ServiceHandler) GetUserDocuments(g *gin.Context) {

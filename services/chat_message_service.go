@@ -52,9 +52,10 @@ func (s *ChatMessageService) CreateChatMessage(ctx context.Context, chatMessage 
 			return nil, err
 		}
 		chatSession := &models.ChatSession{
-			ID:     uuid.New(),
-			UserID: userID,
-			Title:  "New Chat",
+			ID:           uuid.New(),
+			UserID:       userID,
+			Title:        "New Chat",
+			SocraticMode: chatMessage.SocraticMode,
 		}
 		err = s.chatSessionRepo.Create(ctx, chatSession)
 		if err != nil {
@@ -130,6 +131,7 @@ func (s *ChatMessageService) CreateChatMessage(ctx context.Context, chatMessage 
 			Content:      chatMessage.Content,
 			History:      history,
 			DocumentIDs:  chatMessage.DocumentIDs,
+			SocraticMode: chatSession.SocraticMode,
 		})
 		if err != nil {
 			return nil, err

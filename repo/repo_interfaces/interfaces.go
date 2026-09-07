@@ -54,3 +54,22 @@ type MessageDocumentRelInterface interface {
 	DeleteBySessionIdInTx(ctx context.Context, tx bun.Tx, sessionId string) error
 	DeleteByDocumentIdInTx(ctx context.Context, tx bun.Tx, documentId string) error
 }
+
+type QuizInterface interface {
+	Create(ctx context.Context, quiz *models.Quiz) error
+	GetByID(ctx context.Context, id string) (*models.Quiz, error)
+	GetByUserID(ctx context.Context, userID string) ([]*models.Quiz, error)
+	UpdateStatus(ctx context.Context, id string, status models.QuizStatus, errMsg string) error
+	Delete(ctx context.Context, id string) error
+}
+
+type QuizQuestionInterface interface {
+	CreateBatch(ctx context.Context, questions []*models.QuizQuestion) error
+	GetByQuizID(ctx context.Context, quizID string) ([]*models.QuizQuestion, error)
+}
+
+type QuizAttemptInterface interface {
+	Create(ctx context.Context, attempt *models.QuizAttempt) error
+	GetByQuizAndUser(ctx context.Context, quizID, userID string) ([]*models.QuizAttempt, error)
+	ExistsForQuizAndUser(ctx context.Context, quizID, userID string) (bool, error)
+}

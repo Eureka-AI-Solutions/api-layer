@@ -1,3 +1,5 @@
 /config.yaml
 .idea/
 /.env
+/gcp-key.json
+/server

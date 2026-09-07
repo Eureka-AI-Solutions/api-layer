@@ -50,6 +50,7 @@ type ChatSessionServiceInterface interface {
 	DeleteChatSessionAndMessages(ctx context.Context, id string) error
 	ListChatSessionsByUserID(ctx context.Context, userID string) ([]*models.ChatSession, error)
 	UpdateChatSessionTitle(ctx context.Context, id string, title string) error
+	SetSocraticMode(ctx context.Context, id, userID string, socratic bool) error
 }
 
 type ChatMessageServiceInterface interface {
@@ -61,4 +62,15 @@ type ChatMessageServiceInterface interface {
 type SourceCitationServiceInterface interface {
 	CreateCitations(ctx context.Context, req *requests.CreateCitationsRequest) error
 	GetByMessageID(ctx context.Context, messageID string) ([]*models.SourceCitation, error)
+}
+
+type QuizServiceInterface interface {
+	Create(ctx context.Context, userID string, req *requests.CreateQuizRequest) (*models.Quiz, error)
+	List(ctx context.Context, userID string) ([]*models.Quiz, error)
+	Get(ctx context.Context, quizID, userID string) (*models.Quiz, bool, error)
+	Submit(ctx context.Context, quizID, userID string, answers []int) (*responses.QuizSubmitResult, error)
+	Attempts(ctx context.Context, quizID, userID string) ([]*models.QuizAttempt, error)
+	Delete(ctx context.Context, quizID, userID string) error
+	AddQuestions(ctx context.Context, quizID string, inputs []requests.QuizQuestionInput) error
+	MarkFailed(ctx context.Context, quizID, reason string) error
 }

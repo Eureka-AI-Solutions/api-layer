@@ -1,0 +1,9 @@
+.git
+.github
+.idea
+*_test.go
+config.yaml
+.env
+gcp-key.json
+playwright-report
+test-results

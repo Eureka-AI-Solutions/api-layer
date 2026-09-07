@@ -11,7 +11,9 @@ import (
 
 	"mime"
 	"net/url"
+	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -91,6 +93,12 @@ func (g *GCSClient) DownloadFile(ctx context.Context, objectName string) ([]byte
 }
 
 func (g *GCSClient) GenerateSignedURL(objectName string, mimeType string) (string, error) {
+	// fake-gcs-server serves object media unsigned and rejects nothing on the
+	// signature; V4 signing needs a real SA key the emulator doesn't have.
+	if host := os.Getenv("STORAGE_EMULATOR_HOST"); host != "" {
+		return fmt.Sprintf("%s/%s/%s", strings.TrimRight(host, "/"), g.bucketName, objectName), nil
+	}
+
 	opts := &storage.SignedURLOptions{
 		Scheme:         storage.SigningSchemeV4,
 		Method:         "GET",

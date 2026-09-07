@@ -58,9 +58,11 @@ func TestMain(m *testing.M) {
 
 	// same migrator as production, so a broken struct tag fails here
 	migrator := migrations.NewUniversalMigrator(testDB)
+	migrations.ConfigureQuizSchema(migrator)
 	if err := migrator.MigrateAll(ctx,
 		&models.User{}, &models.Document{}, &models.ChatSession{}, &models.Message{},
 		&models.SourceCitation{}, &models.MessageDocumentRel{}, &models.DocumentContent{},
+		&models.Quiz{}, &models.QuizQuestion{}, &models.QuizAttempt{},
 	); err != nil {
 		fmt.Printf("repo: migrations failed: %v\n", err)
 		os.Exit(1)
