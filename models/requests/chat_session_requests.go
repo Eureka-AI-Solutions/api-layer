@@ -20,6 +20,9 @@ type AddChatMessageRequest struct {
 	UserID       string        `json:"userId"`
 	DocumentIDs  []*uuid.UUID  `json:"documentIds"`
 	SocraticMode bool          `json:"socraticMode"`
+
+	RetrievalFocus string `json:"retrievalFocus"` // "" means the default ("auto")
+	AnswerStyle    string `json:"answerStyle"`    // "" means the default; precedence with socraticMode is resolved by the worker
 }
 
 type UpdateChatSessionModeRequest struct {

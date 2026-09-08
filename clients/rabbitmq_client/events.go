@@ -47,6 +47,9 @@ type CreateChatMessageEvent struct {
 	History      []ChatMessage `json:"history,omitempty"`
 	DocumentIDs  []*uuid.UUID  `json:"document_ids,omitempty"`
 	SocraticMode bool          `json:"socratic_mode"`
+
+	RetrievalFocus string `json:"retrieval_focus"`
+	AnswerStyle    string `json:"answer_style"`
 }
 
 type DeleteChatMessageEvent struct {

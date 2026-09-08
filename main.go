@@ -45,6 +45,7 @@ func main() {
 	if *runMigrations {
 		migrator := migrations.NewUniversalMigrator(db)
 		migrations.ConfigureQuizSchema(migrator)
+		migrations.ConfigureChatSchema(migrator)
 
 		err := migrator.MigrateAll(ctx,
 			&models.User{},

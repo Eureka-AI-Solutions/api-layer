@@ -11,6 +11,7 @@ func ChatSessionRoutes(rg *gin.RouterGroup, chatHandler *handlers.ChatSessionHan
 	rg.GET("/:chat_session_id", chatHandler.Get)
 	rg.DELETE("/:chat_session_id", chatHandler.Delete)
 	rg.PATCH("/:chat_session_id/mode", chatHandler.UpdateMode)
+	rg.GET("/answer-controls", chatHandler.AnswerControls)
 
 	// MESSAGES
 	rg.POST("/message", chatHandler.AddMessage)

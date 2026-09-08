@@ -140,6 +140,8 @@ func TestLateAddedColumnsCarryDefaults(t *testing.T) {
 		{models.SourceCitation{}, "source_citations", "EndChar", "end_char"},
 		{models.SourceCitation{}, "source_citations", "Page", "page"},
 		{models.SourceCitation{}, "source_citations", "SectionPath", "section_path"},
+		{models.Message{}, "messages", "RetrievalFocus", "retrieval_focus"},
+		{models.Message{}, "messages", "AnswerStyle", "answer_style"},
 	}
 
 	for _, tt := range lateAdded {

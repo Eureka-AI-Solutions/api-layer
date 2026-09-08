@@ -59,6 +59,7 @@ func TestMain(m *testing.M) {
 	// same migrator as production, so a broken struct tag fails here
 	migrator := migrations.NewUniversalMigrator(testDB)
 	migrations.ConfigureQuizSchema(migrator)
+	migrations.ConfigureChatSchema(migrator)
 	if err := migrator.MigrateAll(ctx,
 		&models.User{}, &models.Document{}, &models.ChatSession{}, &models.Message{},
 		&models.SourceCitation{}, &models.MessageDocumentRel{}, &models.DocumentContent{},

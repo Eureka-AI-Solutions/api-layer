@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/dimmig/api/internal/sse"
+	"github.com/dimmig/api/models"
 	"github.com/dimmig/api/models/requests"
 	"github.com/dimmig/api/services"
 	"github.com/dimmig/api/services/service_interfaces"
@@ -151,6 +152,11 @@ func (h *ChatSessionHandler) AddMessage(g *gin.Context) {
 		return
 	}
 
+	if !models.IsValidRetrievalFocus(payload.RetrievalFocus) || !models.IsValidAnswerStyle(payload.AnswerStyle) {
+		g.JSON(400, gin.H{"error": "invalid answer controls"})
+		return
+	}
+
 	if payload.UserID != userIDCtx && service != "ai-layer" {
 		g.JSON(403, gin.H{"error": "user id mismatch"})
 		return
@@ -163,6 +169,13 @@ func (h *ChatSessionHandler) AddMessage(g *gin.Context) {
 	}
 
 	g.JSON(201, response)
+}
+
+func (h *ChatSessionHandler) AnswerControls(g *gin.Context) {
+	g.JSON(200, gin.H{
+		"retrievalFocus": models.RetrievalFocusOptions,
+		"answerStyle":    models.AnswerStyleOptions,
+	})
 }
 
 func (h *ChatSessionHandler) ListMessages(g *gin.Context) {

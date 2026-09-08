@@ -21,7 +21,7 @@ type ChatMessageService struct {
 	sourceCitationRepo     repo_interfaces.SourceCitationInterface
 	messageDocumentRelRepo repo_interfaces.MessageDocumentRelInterface
 	documentsService       service_interfaces.DocumentServiceInterface
-	rabbitMQClient         *rabbitmq_client.RabbitMQClient
+	rabbitMQClient         messagePublisher
 }
 
 func NewChatMessageService(
@@ -31,7 +31,7 @@ func NewChatMessageService(
 	sourceCitationRepo repo_interfaces.SourceCitationInterface,
 	documentsService service_interfaces.DocumentServiceInterface,
 	messageDocumentRelRepo repo_interfaces.MessageDocumentRelInterface,
-	rabbitMQClient *rabbitmq_client.RabbitMQClient,
+	rabbitMQClient messagePublisher,
 ) *ChatMessageService {
 	return &ChatMessageService{
 		chatMessageRepo:        chatMessageRepo,
@@ -70,10 +70,12 @@ func (s *ChatMessageService) CreateChatMessage(ctx context.Context, chatMessage 
 	}
 
 	message := &models.Message{
-		ID:        uuid.New(),
-		SessionID: sessionID,
-		Sender:    chatMessage.Sender,
-		Content:   chatMessage.Content,
+		ID:             uuid.New(),
+		SessionID:      sessionID,
+		Sender:         chatMessage.Sender,
+		Content:        chatMessage.Content,
+		RetrievalFocus: models.NormalizeRetrievalFocus(chatMessage.RetrievalFocus),
+		AnswerStyle:    models.NormalizeAnswerStyle(chatMessage.AnswerStyle),
 	}
 
 	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
@@ -132,6 +134,9 @@ func (s *ChatMessageService) CreateChatMessage(ctx context.Context, chatMessage 
 			History:      history,
 			DocumentIDs:  chatMessage.DocumentIDs,
 			SocraticMode: chatSession.SocraticMode,
+			// Raw request values: the worker resolves the answer_style / socratic_mode precedence.
+			RetrievalFocus: chatMessage.RetrievalFocus,
+			AnswerStyle:    chatMessage.AnswerStyle,
 		})
 		if err != nil {
 			return nil, err
