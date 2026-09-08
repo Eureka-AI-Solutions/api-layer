@@ -64,6 +64,10 @@ type QuizSubmitResult struct {
 	Results []QuizQuestionResult `json:"results"`
 }
 
+type QuizExportEmailResponse struct {
+	Sent int `json:"sent"`
+}
+
 type QuizAttemptSummary struct {
 	ID          string    `json:"id"`
 	Score       int       `json:"score"`

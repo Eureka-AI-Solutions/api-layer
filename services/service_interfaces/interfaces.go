@@ -22,8 +22,15 @@ type AuthInterface interface {
 	SendResetPasswordEmail(email, fullName string) error
 }
 
+type Attachment struct {
+	Filename    string
+	Content     []byte
+	ContentType string
+}
+
 type EmailServiceInterface interface {
 	SendEmail(to, subject, htmlBody string) error
+	SendEmailWithAttachment(to, subject, htmlBody string, attach Attachment) error
 }
 
 type UserServiceInterface interface {
@@ -73,4 +80,9 @@ type QuizServiceInterface interface {
 	Delete(ctx context.Context, quizID, userID string) error
 	AddQuestions(ctx context.Context, quizID string, inputs []requests.QuizQuestionInput) error
 	MarkFailed(ctx context.Context, quizID, reason string) error
+}
+
+type QuizExportServiceInterface interface {
+	RenderPDF(ctx context.Context, quizID, callerID, variant string) ([]byte, string, error)
+	EmailPDF(ctx context.Context, quizID, callerID, variant, message string, recipients []string) (int, error)
 }

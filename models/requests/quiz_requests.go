@@ -22,6 +22,12 @@ type QuizQuestionInput struct {
 	SourceEndChar    int      `json:"sourceEndChar"`
 }
 
+type ExportQuizEmailRequest struct {
+	Variant    string   `json:"variant"`
+	Recipients []string `json:"recipients"`
+	Message    string   `json:"message"`
+}
+
 type ReceiveQuizQuestionsRequest struct {
 	Questions []QuizQuestionInput `json:"questions"`
 	Error     string              `json:"error"`

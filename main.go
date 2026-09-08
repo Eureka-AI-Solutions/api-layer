@@ -90,12 +90,14 @@ func main() {
 	chatMessageService := services.NewChatMessageService(db, chatMessageRepo, chatSessionRepo, sourceCitationRepo, documentsService, messageDocumentRelRepo, rabbitClient)
 	sourceCitationService := services.NewSourceCitationService(sourceCitationRepo)
 	quizService := services.NewQuizService(quizRepo, quizQuestionRepo, quizAttemptRepo, documentsRepo, rabbitClient)
+	quizExportService := services.NewQuizExportService(quizRepo, documentsRepo, userService, emailService, viper.GetBool("QUIZ_EXPORT_EMAIL_RECIPIENTS_ENABLED"))
 
 	authHandler := handlers.NewAuthHandler(authService, userService)
 	userHandler := handlers.NewUserHandler(userService)
 	documentsHandler := handlers.NewDocumentsHandler(documentsService)
 	chatSessionHandler := handlers.NewChatSessionHandler(chatSessionService, chatMessageService)
 	quizHandler := handlers.NewQuizHandler(quizService)
+	quizExportHandler := handlers.NewQuizExportHandler(quizExportService)
 	serviceHandler := handlers.NewServiceHandler(chatMessageService, chatSessionService, sourceCitationService, documentsService, quizService)
 
 	r := gin.Default()
@@ -129,7 +131,7 @@ func main() {
 
 	quizzesGroup := apiV1.Group("/quizzes")
 	quizzesGroup.Use(middleware.AuthMiddleware())
-	routes.QuizRoutes(quizzesGroup, quizHandler)
+	routes.QuizRoutes(quizzesGroup, quizHandler, quizExportHandler)
 
 	// Responses from AI service layer
 	serviceGroup := apiV1.Group("/service")
