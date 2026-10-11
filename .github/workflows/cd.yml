@@ -1,0 +1,46 @@
+name: Deploy
+
+# Manual trigger from the Actions tab. Run it once CI is green on the commit
+# you want live. Builds the image, pushes to GHCR, restarts the api service.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/eureka-ai-solutions/api:latest
+            ghcr.io/eureka-ai-solutions/api:${{ github.sha }}
+
+      - name: Restart api on the VM
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            cd ~/eureka/api/deploy
+            git -C .. pull --ff-only || true
+            docker compose -f docker-compose.prod.yaml pull api
+            docker compose -f docker-compose.prod.yaml up -d api
+            docker image prune -f

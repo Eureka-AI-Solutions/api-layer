@@ -140,14 +140,7 @@ func (s *AuthService) SendVerificationEmail(req *requests.SignUpRequest) error {
 		return err
 	}
 
-	var baseURL string
-	if config.GetEnv() == "local" {
-		baseURL = "http://localhost:5173/verify-email"
-	} else {
-		baseURL = "https://yourdomain.com/verify-email"
-	}
-
-	verificationLink := baseURL + "?token=" + tokenString
+	verificationLink := config.FrontendURL() + "/verify-email?token=" + tokenString
 
 	htmlBody := strings.NewReplacer(
 		"{{ verificationLink }}", verificationLink,
@@ -200,14 +193,7 @@ func (s *AuthService) SendResetPasswordEmail(email, fullName string) error {
 		return err
 	}
 
-	var baseURL string
-	if config.GetEnv() == "local" {
-		baseURL = "http://localhost:5173/reset-password"
-	} else {
-		baseURL = "https://yourdomain.com/reset-password"
-	}
-
-	resetLink := baseURL + "?token=" + token
+	resetLink := config.FrontendURL() + "/reset-password?token=" + token
 
 	// Replace template variables
 	htmlBody := strings.NewReplacer(

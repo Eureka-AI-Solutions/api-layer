@@ -105,7 +105,7 @@ func main() {
 
 	r := gin.Default()
 	r.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{"http://localhost:5173"},
+		AllowOrigins:     []string{config.FrontendURL()},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Authorization", "Content-Type", "Accept-Encoding", "X-CSRF-Token", "Cache-Control", "X-Requested-With"},
 		ExposeHeaders:    []string{"Content-Length"},

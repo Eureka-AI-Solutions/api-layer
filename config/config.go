@@ -64,3 +64,12 @@ func GetEnv() string {
 
 	return value
 }
+
+func FrontendURL() string {
+	value := viper.GetString("FRONTEND_URL")
+	if value == "" {
+		return "http://localhost:5173"
+	}
+
+	return value
+}
