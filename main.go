@@ -81,6 +81,7 @@ func main() {
 	quizRepo := repo.NewQuizRepo(db)
 	quizQuestionRepo := repo.NewQuizQuestionRepo(db)
 	quizAttemptRepo := repo.NewQuizAttemptRepo(db)
+	adminRepo := repo.NewAdminRepo(db)
 
 	emailService := services.NewEmailService(viper.GetString("RESEND_API"))
 	userService := services.NewUserService(userRepo)
@@ -91,6 +92,7 @@ func main() {
 	sourceCitationService := services.NewSourceCitationService(sourceCitationRepo)
 	quizService := services.NewQuizService(quizRepo, quizQuestionRepo, quizAttemptRepo, documentsRepo, rabbitClient)
 	quizExportService := services.NewQuizExportService(quizRepo, documentsRepo, userService, emailService, viper.GetBool("QUIZ_EXPORT_EMAIL_RECIPIENTS_ENABLED"))
+	adminService := services.NewAdminService(adminRepo)
 
 	authHandler := handlers.NewAuthHandler(authService, userService)
 	userHandler := handlers.NewUserHandler(userService)
@@ -99,6 +101,7 @@ func main() {
 	quizHandler := handlers.NewQuizHandler(quizService)
 	quizExportHandler := handlers.NewQuizExportHandler(quizExportService)
 	serviceHandler := handlers.NewServiceHandler(chatMessageService, chatSessionService, sourceCitationService, documentsService, quizService)
+	adminHandler := handlers.NewAdminHandler(adminService)
 
 	r := gin.Default()
 	r.Use(cors.New(cors.Config{
@@ -137,6 +140,10 @@ func main() {
 	serviceGroup := apiV1.Group("/service")
 	serviceGroup.Use(middleware.ServiceAuthMiddleware())
 	routes.ServiceRoutes(serviceGroup, serviceHandler)
+
+	adminGroup := apiV1.Group("/admin")
+	adminGroup.Use(middleware.AuthMiddleware(), middleware.AdminMiddleware(userService))
+	routes.AdminRoutes(adminGroup, adminHandler)
 
 	r.Run(":8080")
 

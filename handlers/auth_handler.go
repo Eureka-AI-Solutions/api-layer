@@ -7,6 +7,7 @@ import (
 	"github.com/dimmig/api/models"
 	"github.com/dimmig/api/models/requests"
 	"github.com/dimmig/api/models/responses"
+	"github.com/dimmig/api/services"
 	"github.com/dimmig/api/services/service_interfaces"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
@@ -37,6 +38,10 @@ func (h *AuthHandler) Login(g *gin.Context) {
 
 	response, err := h.authService.Login(g.Request.Context(), &payload)
 	if err != nil {
+		if err == services.ErrUserBlocked {
+			g.JSON(403, gin.H{"error": "This account has been blocked"})
+			return
+		}
 		g.JSON(401, gin.H{"error": "Invalid email or password"})
 		return
 	}

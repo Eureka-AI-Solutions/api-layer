@@ -20,6 +20,8 @@ import (
 	"time"
 )
 
+var ErrUserBlocked = errors.New("account is blocked")
+
 type AuthService struct {
 	authRepo       repo_interfaces.UserInterface
 	emailService   service_interfaces.EmailServiceInterface
@@ -44,6 +46,10 @@ func (s *AuthService) Login(ctx context.Context, req *requests.LoginRequest) (*r
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)); err != nil {
 		return nil, errors.New("invalid credentials")
+	}
+
+	if user.Blocked {
+		return nil, ErrUserBlocked
 	}
 
 	return s.generateTokenResponse(user)
@@ -179,6 +185,10 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*respon
 	user, err := s.authRepo.GetUserByID(ctx, userID)
 	if err != nil {
 		return nil, err
+	}
+
+	if user.Blocked {
+		return nil, ErrUserBlocked
 	}
 
 	return s.generateTokenResponse(user)

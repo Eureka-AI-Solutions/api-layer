@@ -2,10 +2,42 @@ package middleware
 
 import (
 	"errors"
+	"github.com/dimmig/api/models"
+	"github.com/dimmig/api/services/service_interfaces"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"github.com/spf13/viper"
 )
+
+func AdminMiddleware(userService service_interfaces.UserServiceInterface) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID, exists := c.Get("user_id")
+		if !exists {
+			c.AbortWithStatusJSON(401, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		id, err := uuid.Parse(userID.(string))
+		if err != nil {
+			c.AbortWithStatusJSON(400, gin.H{"error": "Invalid user ID"})
+			return
+		}
+
+		user, err := userService.GetUserByID(c.Request.Context(), id)
+		if err != nil {
+			c.AbortWithStatusJSON(401, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		if user.Blocked || user.Role != models.RoleAdmin {
+			c.AbortWithStatusJSON(403, gin.H{"error": "Admin access required"})
+			return
+		}
+
+		c.Next()
+	}
+}
 
 func AuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
