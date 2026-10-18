@@ -80,7 +80,6 @@ func TestExportDownloadErrorMapping(t *testing.T) {
 		err  error
 		want int
 	}{
-		{"non-owner", services.ErrQuizForbidden, http.StatusForbidden},
 		{"missing", services.ErrQuizNotFound, http.StatusNotFound},
 		{"bad variant", services.ErrQuizExportBadVariant, http.StatusBadRequest},
 		{"not ready", services.ErrQuizExportNotReady, http.StatusConflict},

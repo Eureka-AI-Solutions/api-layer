@@ -132,7 +132,7 @@ func TestRenderQuizPDFKeyShowsAnswers(t *testing.T) {
 	if !pdfHasText(data, "Source: Networking Notes.pdf") {
 		t.Error("key should render the source line")
 	}
-	if !pdfHasText(data, "chars 10–42") {
+	if !pdfHasText(data, "chars 10-42") {
 		t.Error("key should render the source char range")
 	}
 	if pdfHasText(data, "chars 5") {

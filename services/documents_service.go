@@ -23,8 +23,8 @@ import (
 )
 
 var (
-	// ErrDocumentForbidden is returned when a user asks for a document they do not own.
-	ErrDocumentForbidden = errors.New("document does not belong to user")
+	// ErrDocumentNotFound covers both a missing document and one owned by someone else, so ids cannot be enumerated.
+	ErrDocumentNotFound = errors.New("document not found")
 	// ErrDocumentContentMissing is returned when a document has no extracted text stored yet.
 	ErrDocumentContentMissing = errors.New("document content not available")
 )
@@ -76,12 +76,9 @@ func (s *DocumentsService) SaveDocumentContent(ctx context.Context, documentID s
 // GetDocumentContent returns the extracted text for a document, verifying the
 // caller owns it.
 func (s *DocumentsService) GetDocumentContent(ctx context.Context, documentID string, userID uuid.UUID) (*responses.DocumentContentResponse, error) {
-	document, err := s.documentsRepo.GetByID(ctx, documentID)
+	document, err := s.ownedDocument(ctx, documentID, userID)
 	if err != nil {
 		return nil, err
-	}
-	if document.UserID != userID {
-		return nil, ErrDocumentForbidden
 	}
 
 	content, err := s.documentContentRepo.GetByDocumentID(ctx, documentID)
@@ -165,8 +162,8 @@ func (s *DocumentsService) UploadDocument(ctx context.Context, formData *multipa
 	return nil
 }
 
-func (s *DocumentsService) TriggerDocumentProcessing(ctx context.Context, documentID string) error {
-	document, err := s.documentsRepo.GetByID(ctx, documentID)
+func (s *DocumentsService) TriggerDocumentProcessing(ctx context.Context, documentID string, userID uuid.UUID) error {
+	document, err := s.ownedDocument(ctx, documentID, userID)
 	if err != nil {
 		return err
 	}
@@ -196,8 +193,8 @@ func (s *DocumentsService) TriggerDocumentProcessing(ctx context.Context, docume
 	return nil
 }
 
-func (s *DocumentsService) UpdateDocument(ctx context.Context, id string, req *requests.UpdateDocumentRequest) error {
-	document, err := s.documentsRepo.GetByID(ctx, id)
+func (s *DocumentsService) UpdateDocument(ctx context.Context, id string, userID uuid.UUID, req *requests.UpdateDocumentRequest) error {
+	document, err := s.ownedDocument(ctx, id, userID)
 	if err != nil {
 		return err
 	}
@@ -221,8 +218,8 @@ func (s *DocumentsService) UpdateDocumentStatus(ctx context.Context, id string, 
 	return s.documentsRepo.Update(ctx, document)
 }
 
-func (s *DocumentsService) DeleteDocument(ctx context.Context, documentID string) error {
-	document, err := s.documentsRepo.GetByID(ctx, documentID)
+func (s *DocumentsService) DeleteDocument(ctx context.Context, documentID string, userID uuid.UUID) error {
+	document, err := s.ownedDocument(ctx, documentID, userID)
 	if err != nil {
 		return err
 	}
@@ -268,8 +265,12 @@ func (s *DocumentsService) GetDocumentsByUserID(ctx context.Context, userID uuid
 	return s.documentsRepo.GetByUserID(ctx, userID.String())
 }
 
-func (s *DocumentsService) GetDocumentSignedURL(ctx context.Context, documentID string) (*string, error) {
-	document, err := s.documentsRepo.GetByID(ctx, documentID)
+func (s *DocumentsService) GetDocumentsByStatus(ctx context.Context, status models.DocumentStatus) ([]*models.Document, error) {
+	return s.documentsRepo.GetByStatus(ctx, status)
+}
+
+func (s *DocumentsService) GetDocumentSignedURL(ctx context.Context, documentID string, userID uuid.UUID) (*string, error) {
+	document, err := s.ownedDocument(ctx, documentID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -282,6 +283,30 @@ func (s *DocumentsService) GetDocumentSignedURL(ctx context.Context, documentID 
 	return &url, nil
 }
 
+// GetDocumentDetails is unscoped and reserved for the worker callbacks; user-facing paths use GetOwnedDocumentDetails.
 func (s *DocumentsService) GetDocumentDetails(ctx context.Context, documentID string) (*models.Document, error) {
 	return s.documentsRepo.GetByID(ctx, documentID)
+}
+
+func (s *DocumentsService) GetOwnedDocumentDetails(ctx context.Context, documentID string, userID uuid.UUID) (*models.Document, error) {
+	return s.ownedDocument(ctx, documentID, userID)
+}
+
+func (s *DocumentsService) ownedDocument(ctx context.Context, documentID string, userID uuid.UUID) (*models.Document, error) {
+	id, err := uuid.Parse(documentID)
+	if err != nil {
+		return nil, ErrDocumentNotFound
+	}
+
+	document, err := s.documentsRepo.GetByID(ctx, id.String())
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrDocumentNotFound
+		}
+		return nil, err
+	}
+	if document.UserID != userID {
+		return nil, ErrDocumentNotFound
+	}
+	return document, nil
 }

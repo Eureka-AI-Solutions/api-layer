@@ -51,27 +51,22 @@ func (h *ServiceHandler) ReceiveStreamChunk(g *gin.Context) {
 		return
 	}
 
-	if payload.Error != "" {
-		sse.Manager.Broadcast(payload.MessageID, sse.StreamMessage{
-			Type:    "error",
-			Content: payload.Error,
-		})
-	} else if payload.Done {
-		sse.Manager.Broadcast(payload.MessageID, sse.StreamMessage{
-			Type:    "done",
-			Content: payload.MessageID,
-		})
-	} else if payload.Step != "" {
-		sse.Manager.Broadcast(payload.MessageID, sse.StreamMessage{
-			Type:    "step",
-			Content: payload.Step,
-		})
-	} else if payload.Chunk != "" {
-		sse.Manager.Broadcast(payload.MessageID, sse.StreamMessage{
-			Type:    "chunk",
-			Content: payload.Chunk,
-		})
+	var msg sse.StreamMessage
+	switch {
+	case payload.Error != "":
+		msg = sse.StreamMessage{Type: "error", Content: payload.Error}
+	case payload.Done:
+		msg = sse.StreamMessage{Type: "done", Content: payload.MessageID}
+	case payload.Step != "":
+		msg = sse.StreamMessage{Type: "step", Content: payload.Step}
+	case payload.Chunk != "":
+		msg = sse.StreamMessage{Type: "chunk", Content: payload.Chunk}
+	default:
+		g.JSON(200, gin.H{"status": "ok"})
+		return
 	}
+	sse.Manager.Track(payload.SessionID, payload.MessageID, msg)
+	sse.Manager.Broadcast(payload.MessageID, msg)
 
 	g.JSON(200, gin.H{"status": "ok"})
 }
@@ -290,6 +285,24 @@ func writeQuizCallbackError(g *gin.Context, err error) {
 	default:
 		g.JSON(500, gin.H{"error": "failed to apply quiz questions"})
 	}
+}
+
+func (h *ServiceHandler) GetDocumentsByStatus(g *gin.Context) {
+	if g.GetString("service") != "ai-layer" {
+		g.JSON(401, gin.H{"error": "unauthorized"})
+		return
+	}
+	status := models.DocumentStatus(g.Query("status"))
+	if status == "" {
+		g.JSON(400, gin.H{"error": "status is required"})
+		return
+	}
+	documents, err := h.documentService.GetDocumentsByStatus(g.Request.Context(), status)
+	if err != nil {
+		g.JSON(500, gin.H{"error": "failed to retrieve documents"})
+		return
+	}
+	g.JSON(200, documents)
 }
 
 func (h *ServiceHandler) GetUserDocuments(g *gin.Context) {

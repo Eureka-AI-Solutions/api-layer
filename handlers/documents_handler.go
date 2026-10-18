@@ -21,6 +21,29 @@ func NewDocumentsHandler(documentsService service_interfaces.DocumentServiceInte
 	return &DocumentsHandler{documentsService: documentsService}
 }
 
+func documentsUserID(g *gin.Context) (uuid.UUID, bool) {
+	ctxUserID := g.GetString("user_id")
+	if ctxUserID == "" {
+		g.JSON(401, gin.H{"error": "missing user id"})
+		return uuid.Nil, false
+	}
+
+	userID, err := uuid.Parse(ctxUserID)
+	if err != nil {
+		g.JSON(400, gin.H{"error": "invalid user id"})
+		return uuid.Nil, false
+	}
+	return userID, true
+}
+
+func writeDocumentError(g *gin.Context, err error, message string) {
+	if errors.Is(err, services.ErrDocumentNotFound) {
+		g.JSON(404, gin.H{"error": "Document not found"})
+		return
+	}
+	g.JSON(500, gin.H{"error": message})
+}
+
 func (d *DocumentsHandler) Upload(g *gin.Context) {
 	ctxUserID := g.GetString("user_id")
 	if ctxUserID == "" {
@@ -56,9 +79,14 @@ func (d *DocumentsHandler) Delete(g *gin.Context) {
 		return
 	}
 
-	err := d.documentsService.DeleteDocument(g.Request.Context(), documentID)
+	userID, ok := documentsUserID(g)
+	if !ok {
+		return
+	}
+
+	err := d.documentsService.DeleteDocument(g.Request.Context(), documentID, userID)
 	if err != nil {
-		g.JSON(500, gin.H{"error": "Failed to delete document"})
+		writeDocumentError(g, err, "Failed to delete document")
 		return
 	}
 
@@ -94,8 +122,17 @@ func (d *DocumentsHandler) Get(g *gin.Context) {
 		return
 	}
 
-	url, err := d.documentsService.GetDocumentSignedURL(g.Request.Context(), documentID)
-	if err != nil || url == nil {
+	userID, ok := documentsUserID(g)
+	if !ok {
+		return
+	}
+
+	url, err := d.documentsService.GetDocumentSignedURL(g.Request.Context(), documentID, userID)
+	if err != nil {
+		writeDocumentError(g, err, "Failed to retrieve document")
+		return
+	}
+	if url == nil {
 		g.JSON(500, gin.H{"error": "Failed to retrieve document"})
 		return
 	}
@@ -110,8 +147,17 @@ func (d *DocumentsHandler) GetDetails(g *gin.Context) {
 		return
 	}
 
-	document, err := d.documentsService.GetDocumentDetails(g.Request.Context(), documentID)
-	if err != nil || document == nil {
+	userID, ok := documentsUserID(g)
+	if !ok {
+		return
+	}
+
+	document, err := d.documentsService.GetOwnedDocumentDetails(g.Request.Context(), documentID, userID)
+	if err != nil {
+		writeDocumentError(g, err, "Failed to retrieve document metadata")
+		return
+	}
+	if document == nil {
 		g.JSON(500, gin.H{"error": "Failed to retrieve document metadata"})
 		return
 	}
@@ -143,8 +189,8 @@ func (d *DocumentsHandler) GetContent(g *gin.Context) {
 	content, err := d.documentsService.GetDocumentContent(g.Request.Context(), documentID, userID)
 	if err != nil {
 		switch {
-		case errors.Is(err, services.ErrDocumentForbidden):
-			g.JSON(403, gin.H{"error": "Document does not belong to user"})
+		case errors.Is(err, services.ErrDocumentNotFound):
+			g.JSON(404, gin.H{"error": "Document not found"})
 		case errors.Is(err, services.ErrDocumentContentMissing):
 			g.JSON(404, gin.H{"error": "No extracted text available for this document"})
 		default:
@@ -163,6 +209,11 @@ func (d *DocumentsHandler) Update(g *gin.Context) {
 		return
 	}
 
+	userID, ok := documentsUserID(g)
+	if !ok {
+		return
+	}
+
 	var payload requests.UpdateDocumentRequest
 	err := g.BindJSON(&payload)
 	if err != nil {
@@ -170,9 +221,9 @@ func (d *DocumentsHandler) Update(g *gin.Context) {
 		return
 	}
 
-	err = d.documentsService.UpdateDocument(g.Request.Context(), documentID, &payload)
+	err = d.documentsService.UpdateDocument(g.Request.Context(), documentID, userID, &payload)
 	if err != nil {
-		g.JSON(500, gin.H{"error": "Failed to update document"})
+		writeDocumentError(g, err, "Failed to update document")
 		return
 	}
 
@@ -183,11 +234,17 @@ func (d *DocumentsHandler) RetryProcessing(g *gin.Context) {
 	documentID := g.Param("document_id")
 	if documentID == "" {
 		g.JSON(400, gin.H{"error": "Document ID is required"})
+		return
 	}
 
-	err := d.documentsService.TriggerDocumentProcessing(g.Request.Context(), documentID)
+	userID, ok := documentsUserID(g)
+	if !ok {
+		return
+	}
+
+	err := d.documentsService.TriggerDocumentProcessing(g.Request.Context(), documentID, userID)
 	if err != nil {
-		g.JSON(500, gin.H{"error": "Failed to update document"})
+		writeDocumentError(g, err, "Failed to update document")
 		return
 	}
 

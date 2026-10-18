@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"crypto/subtle"
+	"database/sql"
 	"errors"
 	"github.com/dimmig/api/models"
 	"github.com/dimmig/api/services/service_interfaces"
@@ -39,7 +41,7 @@ func AdminMiddleware(userService service_interfaces.UserServiceInterface) gin.Ha
 	}
 }
 
-func AuthMiddleware() gin.HandlerFunc {
+func AuthMiddleware(userService service_interfaces.UserServiceInterface) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.Request.Method == "OPTIONS" {
 			// Skip auth check for preflight
@@ -80,7 +82,29 @@ func AuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		c.Set("user_id", claims["user_id"].(string))
+		userID, ok := claims["user_id"].(string)
+		id, err := uuid.Parse(userID)
+		if !ok || err != nil {
+			c.AbortWithStatusJSON(401, gin.H{"error": "Invalid token claims"})
+			return
+		}
+
+		user, err := userService.GetUserByID(c.Request.Context(), id)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				c.AbortWithStatusJSON(401, gin.H{"error": "Unauthorized"})
+				return
+			}
+			c.AbortWithStatusJSON(500, gin.H{"error": "Failed to verify user"})
+			return
+		}
+
+		if user.Blocked {
+			c.AbortWithStatusJSON(403, gin.H{"error": "This account has been blocked"})
+			return
+		}
+
+		c.Set("user_id", userID)
 		c.Set("token", tokenString)
 
 		c.Next()
@@ -92,7 +116,7 @@ func ServiceAuthMiddleware() gin.HandlerFunc {
 		serviceToken := c.GetHeader("X-Service-Token")
 		expectedToken := viper.GetString("SERVICE_TOKEN")
 
-		if serviceToken == "" || serviceToken != expectedToken {
+		if serviceToken == "" || expectedToken == "" || subtle.ConstantTimeCompare([]byte(serviceToken), []byte(expectedToken)) != 1 {
 			c.JSON(401, gin.H{"error": "unauthorized service"})
 			c.Abort()
 			return

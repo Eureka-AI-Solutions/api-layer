@@ -20,6 +20,7 @@ type DocumentsInterface interface {
 	Update(ctx context.Context, document *models.Document) error
 	GetByID(ctx context.Context, id string) (*models.Document, error)
 	GetByUserID(ctx context.Context, userID string) ([]*models.Document, error)
+	GetByStatus(ctx context.Context, status models.DocumentStatus) ([]*models.Document, error)
 	DeleteInTx(ctx context.Context, tx bun.Tx, id string) error
 }
 
@@ -47,6 +48,7 @@ type SourceCitationInterface interface {
 	CreateBatch(ctx context.Context, sources []*models.SourceCitation) error
 	GetByMessageID(ctx context.Context, messageID string) ([]*models.SourceCitation, error)
 	GetDocumentUsageStats(ctx context.Context) ([]map[string]interface{}, error)
+	SetAssistantTrace(ctx context.Context, messageID string, trace []byte) error
 }
 
 type MessageDocumentRelInterface interface {

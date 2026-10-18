@@ -86,7 +86,7 @@ func TestExportRenderPDF(t *testing.T) {
 func TestExportRenderPDFErrors(t *testing.T) {
 	svc, quiz, owner := exportServiceFixture(false, &fakeEmailService{})
 
-	if _, _, err := svc.RenderPDF(context.Background(), quiz.ID.String(), uuid.New().String(), QuizExportVariantKey); !errors.Is(err, ErrQuizForbidden) {
+	if _, _, err := svc.RenderPDF(context.Background(), quiz.ID.String(), uuid.New().String(), QuizExportVariantKey); !errors.Is(err, ErrQuizNotFound) {
 		t.Errorf("non-owner: got %v", err)
 	}
 	if _, _, err := svc.RenderPDF(context.Background(), uuid.New().String(), owner.String(), QuizExportVariantKey); !errors.Is(err, ErrQuizNotFound) {
@@ -212,5 +212,23 @@ func TestExportEmailRateLimit(t *testing.T) {
 	}
 	if _, err := svc.EmailPDF(context.Background(), quiz.ID.String(), owner.String(), QuizExportVariantStudent, "", nil); !errors.Is(err, ErrQuizExportRateLimited) {
 		t.Errorf("request %d: want ErrQuizExportRateLimited, got %v", quizExportMaxRequests+1, err)
+	}
+}
+
+func TestExportHidesOtherUsersAndMalformedIDs(t *testing.T) {
+	svc, quiz, owner := exportServiceFixture(false, &fakeEmailService{})
+	ctx := context.Background()
+
+	for name, tt := range map[string]struct{ id, user string }{
+		"other user":  {quiz.ID.String(), uuid.NewString()},
+		"nonexistent": {uuid.NewString(), owner.String()},
+		"malformed":   {"not-a-uuid", owner.String()},
+	} {
+		if _, _, err := svc.RenderPDF(ctx, tt.id, tt.user, QuizExportVariantKey); !errors.Is(err, ErrQuizNotFound) {
+			t.Errorf("render %s: got %v", name, err)
+		}
+		if _, err := svc.EmailPDF(ctx, tt.id, tt.user, QuizExportVariantKey, "", nil); !errors.Is(err, ErrQuizNotFound) {
+			t.Errorf("email %s: got %v", name, err)
+		}
 	}
 }

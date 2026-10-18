@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -73,5 +74,52 @@ func TestMessageAnswerControlsDefault(t *testing.T) {
 	}
 	if got[0].RetrievalFocus != "auto" || got[0].AnswerStyle != "standard" {
 		t.Fatalf("existing rows must default to auto/standard, got %q/%q", got[0].RetrievalFocus, got[0].AnswerStyle)
+	}
+}
+
+func TestMessageTraceAndSettingsRoundTrip(t *testing.T) {
+	truncate(t, "messages", "chat_sessions", "users")
+	user := seedUser(t, "trace-roundtrip@example.com")
+	cs := seedChatSession(t, user.ID, false)
+	ctx := context.Background()
+
+	candidates := 40
+	userMsg := seedMessage(t, cs.ID, &models.Message{RetrievalSettings: models.RetrievalSettings{Candidates: &candidates}})
+	asst := seedMessage(t, cs.ID, &models.Message{Sender: models.SenderAssistant})
+
+	citations := NewSourceCitationRepo(testDB)
+	if err := citations.SetAssistantTrace(ctx, asst.ID.String(), []byte(`{"v":1,"route":"factual"}`)); err != nil {
+		t.Fatalf("set trace: %v", err)
+	}
+	if err := citations.SetAssistantTrace(ctx, userMsg.ID.String(), []byte(`{"v":1}`)); err != nil {
+		t.Fatalf("set trace on user row: %v", err)
+	}
+
+	got, err := NewChatMessageRepo(testDB).GetByChatSessionID(ctx, cs.ID.String())
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("want 2 messages, got %d", len(got))
+	}
+
+	user0, _ := json.Marshal(got[0])
+	asst0, _ := json.Marshal(got[1])
+	var u, a map[string]json.RawMessage
+	_ = json.Unmarshal(user0, &u)
+	_ = json.Unmarshal(asst0, &a)
+
+	if string(u["trace"]) != "{}" {
+		t.Errorf("user row must not take a trace, got %s", u["trace"])
+	}
+	if string(u["retrievalSettings"]) != `{"candidates":40}` {
+		t.Errorf("user retrievalSettings = %s", u["retrievalSettings"])
+	}
+	if string(a["retrievalSettings"]) != "{}" {
+		t.Errorf("assistant retrievalSettings = %s, want {}", a["retrievalSettings"])
+	}
+	var tr map[string]any
+	if err := json.Unmarshal(a["trace"], &tr); err != nil || tr["route"] != "factual" {
+		t.Errorf("assistant trace = %s", a["trace"])
 	}
 }

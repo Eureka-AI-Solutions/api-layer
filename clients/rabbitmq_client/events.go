@@ -37,6 +37,15 @@ type DeleteDocumentEvent struct {
 	DocumentID string `json:"id"`
 }
 
+type RetrievalSettingsEvent struct {
+	Candidates      *int     `json:"candidates"`
+	TopN            *int     `json:"top_n"`
+	Rerank          *bool    `json:"rerank"`
+	RelevanceCheck  *bool    `json:"relevance_check"`
+	Temperature     *float64 `json:"temperature"`
+	GenerationModel *string  `json:"generation_model"`
+}
+
 type CreateChatMessageEvent struct {
 	BaseEvent
 	SessionID    string        `json:"session_id"`
@@ -50,6 +59,8 @@ type CreateChatMessageEvent struct {
 
 	RetrievalFocus string `json:"retrieval_focus"`
 	AnswerStyle    string `json:"answer_style"`
+
+	RetrievalSettings RetrievalSettingsEvent `json:"retrieval_settings"`
 }
 
 type DeleteChatMessageEvent struct {

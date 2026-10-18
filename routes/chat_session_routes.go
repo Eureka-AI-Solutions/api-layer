@@ -18,4 +18,5 @@ func ChatSessionRoutes(rg *gin.RouterGroup, chatHandler *handlers.ChatSessionHan
 	rg.GET("/stream", chatHandler.StreamChatResponse)
 	rg.GET("/stream/:chat_session_id/title", chatHandler.StreamTitleUpdates)
 	rg.GET("/:chat_session_id/messages", chatHandler.ListMessages)
+	rg.GET("/:chat_session_id/pending", chatHandler.PendingMessage)
 }

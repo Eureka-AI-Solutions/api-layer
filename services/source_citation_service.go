@@ -6,6 +6,7 @@ import (
 	"github.com/dimmig/api/models/requests"
 	"github.com/dimmig/api/repo/repo_interfaces"
 	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
 )
 
 type SourceCitationService struct {
@@ -48,7 +49,19 @@ func (s *SourceCitationService) CreateCitations(ctx context.Context, req *reques
 		}
 	}
 
-	return s.citationRepo.CreateBatch(ctx, citations)
+	if err := s.citationRepo.CreateBatch(ctx, citations); err != nil {
+		return err
+	}
+
+	if len(req.Trace) > 0 {
+		if !models.ValidTrace(req.Trace) {
+			log.Warn().Str("message_id", req.MessageID).Int("bytes", len(req.Trace)).Msg("Dropping invalid or oversized answer trace")
+		} else if err := s.citationRepo.SetAssistantTrace(ctx, req.MessageID, req.Trace); err != nil {
+			log.Err(err).Str("message_id", req.MessageID).Msg("Failed to store answer trace")
+		}
+	}
+
+	return nil
 }
 
 func (s *SourceCitationService) GetByMessageID(ctx context.Context, messageID string) ([]*models.SourceCitation, error) {

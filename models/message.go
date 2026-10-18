@@ -23,6 +23,12 @@ type Message struct {
 	RetrievalFocus string `json:"retrievalFocus" bun:"retrieval_focus,default:'auto'"`
 	AnswerStyle    string `json:"answerStyle" bun:"answer_style,default:'standard'"`
 
+	// Sparse requested overrides on the user row; "{}" when nothing was set and on assistant rows.
+	RetrievalSettings RetrievalSettings `json:"retrievalSettings" bun:"retrieval_settings,type:jsonb,default:'{}'"`
+
+	// Per-answer trace written by the worker after the answer; "{}" when absent.
+	Trace Trace `json:"trace" bun:"trace,type:jsonb,default:'{}'"`
+
 	AttachedDocuments []*Document       `json:"attachedDocuments" bun:"m2m:message_document_rels,join:Message=Document"`
 	Sources           []*SourceCitation `json:"sources,omitempty" bun:"rel:has-many,join:id=message_id"`
 }

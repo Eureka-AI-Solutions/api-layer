@@ -178,3 +178,47 @@ func TestConcurrentUseIsRaceFree(t *testing.T) {
 		t.Errorf("connections leaked: %v", m.connections)
 	}
 }
+
+func TestTrackAndReplayCatchesUpALateSubscriber(t *testing.T) {
+	m := newManager()
+	m.Track("s1", "msg-1", StreamMessage{Type: "step", Content: "Answering 3 questions"})
+	m.Track("s1", "msg-1", StreamMessage{Type: "step", Content: "Answered 1 of 3"})
+	m.Track("s1", "msg-1", StreamMessage{Type: "chunk", Content: "Hel"})
+
+	if id, ok := m.PendingMessage("s1"); !ok || id != "msg-1" {
+		t.Fatalf("pending = %q, %v", id, ok)
+	}
+	if _, ok := m.PendingMessage("other"); ok {
+		t.Fatal("unrelated session must not report a pending answer")
+	}
+
+	ch := make(chan StreamMessage, 1)
+	replay := m.AddConnectionWithReplay("msg-1", ch)
+	want := []string{"Answering 3 questions", "Answered 1 of 3", "Hel"}
+	if len(replay) != 3 {
+		t.Fatalf("replay = %+v", replay)
+	}
+	for i, w := range want {
+		if replay[i].Content != w {
+			t.Errorf("replay[%d] = %+v, want %q", i, replay[i], w)
+		}
+	}
+
+	m.Track("s1", "msg-1", StreamMessage{Type: "done", Content: "msg-1"})
+	if _, ok := m.PendingMessage("s1"); ok {
+		t.Fatal("done must end tracking")
+	}
+	if replay := m.AddConnectionWithReplay("msg-1", make(chan StreamMessage, 1)); replay != nil {
+		t.Fatalf("nothing to replay after done, got %+v", replay)
+	}
+}
+
+func TestStalePendingIsPruned(t *testing.T) {
+	m := newManager()
+	m.Track("s1", "old", StreamMessage{Type: "step", Content: "x"})
+	m.pending["old"].started = time.Now().Add(-2 * pendingTTL)
+	m.Track("s2", "new", StreamMessage{Type: "step", Content: "y"})
+	if _, ok := m.PendingMessage("s1"); ok {
+		t.Fatal("stale entry should have been pruned")
+	}
+}

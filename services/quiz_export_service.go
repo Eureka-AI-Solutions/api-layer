@@ -105,7 +105,7 @@ func (s *QuizExportService) EmailPDF(ctx context.Context, quizID, callerID, vari
 
 	callerUUID, err := uuid.Parse(callerID)
 	if err != nil {
-		return 0, ErrQuizForbidden
+		return 0, ErrQuizNotFound
 	}
 
 	quiz, err := s.loadReadyQuiz(ctx, quizID, callerID)
@@ -177,6 +177,10 @@ func (s *QuizExportService) EmailPDF(ctx context.Context, quizID, callerID, vari
 }
 
 func (s *QuizExportService) loadReadyQuiz(ctx context.Context, quizID, callerID string) (*models.Quiz, error) {
+	if _, err := uuid.Parse(quizID); err != nil {
+		return nil, ErrQuizNotFound
+	}
+
 	quiz, err := s.quizRepo.GetByID(ctx, quizID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -185,7 +189,7 @@ func (s *QuizExportService) loadReadyQuiz(ctx context.Context, quizID, callerID 
 		return nil, err
 	}
 	if quiz.UserID.String() != callerID {
-		return nil, ErrQuizForbidden
+		return nil, ErrQuizNotFound
 	}
 	if quiz.Status != models.QuizStatusReady {
 		return nil, ErrQuizExportNotReady

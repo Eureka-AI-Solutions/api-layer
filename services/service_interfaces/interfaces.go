@@ -40,13 +40,15 @@ type UserServiceInterface interface {
 
 type DocumentServiceInterface interface {
 	UploadDocument(ctx context.Context, formData *multipart.FileHeader, userID uuid.UUID) error
-	UpdateDocument(ctx context.Context, id string, req *requests.UpdateDocumentRequest) error
+	UpdateDocument(ctx context.Context, id string, userID uuid.UUID, req *requests.UpdateDocumentRequest) error
 	UpdateDocumentStatus(ctx context.Context, id string, status models.DocumentStatus, progress int) error
-	DeleteDocument(ctx context.Context, documentID string) error
-	TriggerDocumentProcessing(ctx context.Context, documentID string) error
+	DeleteDocument(ctx context.Context, documentID string, userID uuid.UUID) error
+	TriggerDocumentProcessing(ctx context.Context, documentID string, userID uuid.UUID) error
 	GetDocumentsByUserID(ctx context.Context, userID uuid.UUID) ([]*models.Document, error)
-	GetDocumentSignedURL(ctx context.Context, documentID string) (*string, error)
+	GetDocumentsByStatus(ctx context.Context, status models.DocumentStatus) ([]*models.Document, error)
+	GetDocumentSignedURL(ctx context.Context, documentID string, userID uuid.UUID) (*string, error)
 	GetDocumentDetails(ctx context.Context, documentID string) (*models.Document, error)
+	GetOwnedDocumentDetails(ctx context.Context, documentID string, userID uuid.UUID) (*models.Document, error)
 	SaveDocumentContent(ctx context.Context, documentID string, content string) error
 	GetDocumentContent(ctx context.Context, documentID string, userID uuid.UUID) (*responses.DocumentContentResponse, error)
 }
@@ -54,7 +56,8 @@ type DocumentServiceInterface interface {
 type ChatSessionServiceInterface interface {
 	CreateChatSession(ctx context.Context, req *requests.CreateChatSessionRequest) error
 	GetChatSession(ctx context.Context, id string) (*models.ChatSession, error)
-	DeleteChatSessionAndMessages(ctx context.Context, id string) error
+	GetOwnedChatSession(ctx context.Context, id, userID string) (*models.ChatSession, error)
+	DeleteChatSessionAndMessages(ctx context.Context, id, userID string) error
 	ListChatSessionsByUserID(ctx context.Context, userID string) ([]*models.ChatSession, error)
 	UpdateChatSessionTitle(ctx context.Context, id string, title string) error
 	SetSocraticMode(ctx context.Context, id, userID string, socratic bool) error
@@ -62,7 +65,8 @@ type ChatSessionServiceInterface interface {
 
 type ChatMessageServiceInterface interface {
 	CreateChatMessage(ctx context.Context, chatMessage *requests.AddChatMessageRequest) (*responses.AddChatMessageResponse, error)
-	GetMessagesByChatSessionID(ctx context.Context, chatSessionID string) ([]*models.Message, error)
+	CreateUserChatMessage(ctx context.Context, userID string, chatMessage *requests.AddChatMessageRequest) (*responses.AddChatMessageResponse, error)
+	GetMessagesByChatSessionID(ctx context.Context, chatSessionID, userID string) ([]*models.Message, error)
 	FormatMessagesForAI(messages []*models.Message) ([]responses.FormattedMessage, error)
 }
 

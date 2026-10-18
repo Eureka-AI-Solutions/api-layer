@@ -2,9 +2,16 @@ package services
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/dimmig/api/models"
 	"github.com/dimmig/api/models/requests"
+	"github.com/gin-gonic/gin"
 )
 
 const messageID = "11111111-1111-1111-1111-111111111111"
@@ -172,5 +179,90 @@ func TestCreateCitationsWithNoPayloadsIsAccepted(t *testing.T) {
 
 	if err := svc.CreateCitations(context.Background(), citationRequest()); err != nil {
 		t.Fatalf("an answer with no sources is valid, got error: %v", err)
+	}
+}
+
+func TestCreateCitationsStoresValidTrace(t *testing.T) {
+	repo := &fakeCitationRepo{}
+	svc := NewSourceCitationService(repo)
+
+	req := citationRequest(requests.CitationPayload{DocumentID: "doc-1"})
+	req.Trace = json.RawMessage(`{"v":1}`)
+	if err := svc.CreateCitations(context.Background(), req); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(repo.traces) != 1 || repo.traces[0] != `{"v":1}` {
+		t.Fatalf("traces = %v", repo.traces)
+	}
+}
+
+func TestCreateCitationsStoresTraceWithEmptyCitations(t *testing.T) {
+	repo := &fakeCitationRepo{}
+	svc := NewSourceCitationService(repo)
+
+	req := citationRequest()
+	req.Trace = json.RawMessage(`{"v":1,"abstained":true}`)
+	if err := svc.CreateCitations(context.Background(), req); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(repo.traces) != 1 {
+		t.Fatalf("trace must be stored even with no citations, got %v", repo.traces)
+	}
+}
+
+func TestCreateCitationsDropsBadTraceButSavesCitations(t *testing.T) {
+	big := `{"x":"` + strings.Repeat("a", models.MaxTraceBytes) + `"}`
+	for name, trace := range map[string]string{
+		"array":     `[1,2]`,
+		"string":    `"x"`,
+		"null":      `null`,
+		"malformed": `{"a":`,
+		"oversized": big,
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := &fakeCitationRepo{}
+			svc := NewSourceCitationService(repo)
+
+			req := citationRequest(requests.CitationPayload{DocumentID: "doc-1"})
+			req.Trace = json.RawMessage(trace)
+			if err := svc.CreateCitations(context.Background(), req); err != nil {
+				t.Fatalf("a bad trace must not fail the request: %v", err)
+			}
+			if len(repo.traces) != 0 {
+				t.Errorf("bad trace was stored: %v", repo.traces)
+			}
+			if len(repo.last()) != 1 {
+				t.Errorf("citations must still be saved, got %d", len(repo.last()))
+			}
+		})
+	}
+}
+
+func TestCreateCitationsTraceStoreFailureIsNotFatal(t *testing.T) {
+	repo := &fakeCitationRepo{traceErr: errors.New("db down")}
+	svc := NewSourceCitationService(repo)
+
+	req := citationRequest(requests.CitationPayload{DocumentID: "doc-1"})
+	req.Trace = json.RawMessage(`{"v":1}`)
+	if err := svc.CreateCitations(context.Background(), req); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestCreateCitationsRequestBindsEmptyCitationsAndOptionalTrace(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for name, body := range map[string]string{
+		"empty list with trace": `{"message_id":"` + messageID + `","citations":[],"trace":{"v":1}}`,
+		"empty list no trace":   `{"message_id":"` + messageID + `","citations":[]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+			c.Request.Header.Set("Content-Type", "application/json")
+			var req requests.CreateCitationsRequest
+			if err := c.ShouldBindJSON(&req); err != nil {
+				t.Fatalf("binding rejected %s: %v", body, err)
+			}
+		})
 	}
 }

@@ -153,6 +153,10 @@ func (h *AuthHandler) Refresh(g *gin.Context) {
 
 	response, err := h.authService.Refresh(g.Request.Context(), refreshToken)
 	if err != nil {
+		if errors.Is(err, services.ErrUserBlocked) {
+			g.JSON(403, gin.H{"error": "This account has been blocked"})
+			return
+		}
 		g.JSON(401, gin.H{"error": "Invalid refresh token"})
 		return
 	}

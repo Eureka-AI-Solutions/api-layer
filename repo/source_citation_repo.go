@@ -22,6 +22,16 @@ func (r *SourceCitationRepo) CreateBatch(ctx context.Context, sources []*models.
 	return err
 }
 
+func (r *SourceCitationRepo) SetAssistantTrace(ctx context.Context, messageID string, trace []byte) error {
+	_, err := r.db.NewUpdate().
+		Model((*models.Message)(nil)).
+		Set("trace = ?", string(trace)).
+		Where("id = ?", messageID).
+		Where("sender = ?", models.SenderAssistant).
+		Exec(ctx)
+	return err
+}
+
 func (r *SourceCitationRepo) GetByMessageID(ctx context.Context, messageID string) ([]*models.SourceCitation, error) {
 	var sources []*models.SourceCitation
 	err := r.db.NewSelect().

@@ -104,7 +104,6 @@ func TestCreateQuizStatusCodes(t *testing.T) {
 		{"bad json", ownerUUID, `{`, nil, http.StatusBadRequest},
 		{"bad numQuestions", ownerUUID, `{"documentIds":["` + uuid.New().String() + `"],"numQuestions":1}`, nil, http.StatusBadRequest},
 		{"service validation", ownerUUID, valid, services.ErrQuizValidation, http.StatusBadRequest},
-		{"unowned doc", ownerUUID, valid, services.ErrQuizDocumentForbidden, http.StatusForbidden},
 		{"missing doc", ownerUUID, valid, services.ErrQuizDocumentNotFound, http.StatusNotFound},
 		{"not-ready doc", ownerUUID, valid, services.ErrQuizDocumentNotReady, http.StatusBadRequest},
 		{"no auth", "", valid, nil, http.StatusUnauthorized},
@@ -181,7 +180,6 @@ func TestGetQuizStatusMapping(t *testing.T) {
 		err      error
 		wantCode int
 	}{
-		{services.ErrQuizForbidden, http.StatusForbidden},
 		{services.ErrQuizNotFound, http.StatusNotFound},
 	} {
 		svc := &stubQuizService{getErr: tt.err}
@@ -202,7 +200,6 @@ func TestSubmitQuizStatusMapping(t *testing.T) {
 		{"ok", nil, http.StatusOK},
 		{"wrong length", services.ErrQuizAnswerCount, http.StatusBadRequest},
 		{"not ready", services.ErrQuizNotReady, http.StatusBadRequest},
-		{"forbidden", services.ErrQuizForbidden, http.StatusForbidden},
 		{"missing", services.ErrQuizNotFound, http.StatusNotFound},
 	}
 	for _, tt := range cases {
@@ -281,8 +278,8 @@ func TestStreamQuizEmitsStatusThenCloses(t *testing.T) {
 	}
 }
 
-func TestStreamQuizForbiddenForNonOwner(t *testing.T) {
-	svc := &stubQuizService{getErr: services.ErrQuizForbidden}
+func TestStreamQuizNotFoundForNonOwner(t *testing.T) {
+	svc := &stubQuizService{getErr: services.ErrQuizNotFound}
 	h := NewQuizHandler(svc)
 	engine := gin.New()
 	engine.GET("/quizzes/:quiz_id/stream", func(c *gin.Context) {
@@ -290,7 +287,7 @@ func TestStreamQuizForbiddenForNonOwner(t *testing.T) {
 		h.Stream(c)
 	})
 	rec := do(engine, http.MethodGet, "/quizzes/x/stream", "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("want 403, got %d", rec.Code)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("want 404, got %d", rec.Code)
 	}
 }

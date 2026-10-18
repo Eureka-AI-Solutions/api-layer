@@ -14,14 +14,12 @@ import (
 )
 
 var (
-	ErrQuizNotFound          = errors.New("quiz not found")
-	ErrQuizForbidden         = errors.New("quiz does not belong to user")
-	ErrQuizNotReady          = errors.New("quiz is not ready")
-	ErrQuizAnswerCount       = errors.New("answer count does not match question count")
-	ErrQuizValidation        = errors.New("invalid quiz payload")
-	ErrQuizDocumentNotFound  = errors.New("source document not found")
-	ErrQuizDocumentForbidden = errors.New("source document does not belong to user")
-	ErrQuizDocumentNotReady  = errors.New("source document is not ready")
+	ErrQuizNotFound         = errors.New("quiz not found")
+	ErrQuizNotReady         = errors.New("quiz is not ready")
+	ErrQuizAnswerCount      = errors.New("answer count does not match question count")
+	ErrQuizValidation       = errors.New("invalid quiz payload")
+	ErrQuizDocumentNotFound = errors.New("source document not found")
+	ErrQuizDocumentNotReady = errors.New("source document is not ready")
 )
 
 type messagePublisher interface {
@@ -87,9 +85,9 @@ func (s *QuizService) Create(ctx context.Context, userID string, req *requests.C
 			return nil, err
 		}
 		if doc.UserID.String() != userID {
-			return nil, ErrQuizDocumentForbidden
+			return nil, ErrQuizDocumentNotFound
 		}
-		if doc.Status != models.DocumentStatusReady {
+		if doc.Status != models.DocumentStatusReady && doc.Status != models.DocumentStatusSummarizing {
 			return nil, ErrQuizDocumentNotReady
 		}
 
@@ -266,6 +264,10 @@ func (s *QuizService) MarkFailed(ctx context.Context, quizID, reason string) err
 }
 
 func (s *QuizService) getOwned(ctx context.Context, quizID, userID string) (*models.Quiz, error) {
+	if _, err := uuid.Parse(quizID); err != nil {
+		return nil, ErrQuizNotFound
+	}
+
 	quiz, err := s.quizRepo.GetByID(ctx, quizID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -274,7 +276,7 @@ func (s *QuizService) getOwned(ctx context.Context, quizID, userID string) (*mod
 		return nil, err
 	}
 	if quiz.UserID.String() != userID {
-		return nil, ErrQuizForbidden
+		return nil, ErrQuizNotFound
 	}
 	return quiz, nil
 }

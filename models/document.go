@@ -5,10 +5,11 @@ import "github.com/google/uuid"
 type DocumentStatus string
 
 const (
-	DocumentStatusPending    DocumentStatus = "pending"
-	DocumentStatusProcessing DocumentStatus = "processing"
-	DocumentStatusReady      DocumentStatus = "ready"
-	DocumentStatusFailed     DocumentStatus = "failed"
+	DocumentStatusPending     DocumentStatus = "pending"
+	DocumentStatusProcessing  DocumentStatus = "processing"
+	DocumentStatusReady       DocumentStatus = "ready"
+	DocumentStatusSummarizing DocumentStatus = "summarizing"
+	DocumentStatusFailed      DocumentStatus = "failed"
 )
 
 type Document struct {

@@ -64,7 +64,7 @@ func (h *QuizExportHandler) Email(g *gin.Context) {
 func writeQuizExportError(g *gin.Context, err error) {
 	var recipientErr *services.RecipientError
 	switch {
-	case errors.Is(err, services.ErrQuizForbidden), errors.Is(err, services.ErrQuizExportRecipientsDisabled):
+	case errors.Is(err, services.ErrQuizExportRecipientsDisabled):
 		g.JSON(403, gin.H{"error": err.Error()})
 	case errors.Is(err, services.ErrQuizNotFound):
 		g.JSON(404, gin.H{"error": err.Error()})

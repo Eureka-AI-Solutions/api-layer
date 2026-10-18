@@ -97,6 +97,7 @@ func main() {
 	authHandler := handlers.NewAuthHandler(authService, userService)
 	userHandler := handlers.NewUserHandler(userService)
 	documentsHandler := handlers.NewDocumentsHandler(documentsService)
+	models.SetGenerationModels(viper.GetString("GENERATION_MODELS"))
 	chatSessionHandler := handlers.NewChatSessionHandler(chatSessionService, chatMessageService)
 	quizHandler := handlers.NewQuizHandler(quizService)
 	quizExportHandler := handlers.NewQuizExportHandler(quizExportService)
@@ -121,19 +122,19 @@ func main() {
 	routes.AuthRoutes(apiV1, authHandler)
 
 	usersGroup := apiV1.Group("/users")
-	usersGroup.Use(middleware.AuthMiddleware())
+	usersGroup.Use(middleware.AuthMiddleware(userService))
 	routes.UserRoutes(usersGroup, userHandler)
 
 	documentsGroup := apiV1.Group("/documents")
-	documentsGroup.Use(middleware.AuthMiddleware())
+	documentsGroup.Use(middleware.AuthMiddleware(userService))
 	routes.DocumentRoutes(documentsGroup, documentsHandler)
 
 	chatSessionsGroup := apiV1.Group("/chat")
-	chatSessionsGroup.Use(middleware.AuthMiddleware())
+	chatSessionsGroup.Use(middleware.AuthMiddleware(userService))
 	routes.ChatSessionRoutes(chatSessionsGroup, chatSessionHandler)
 
 	quizzesGroup := apiV1.Group("/quizzes")
-	quizzesGroup.Use(middleware.AuthMiddleware())
+	quizzesGroup.Use(middleware.AuthMiddleware(userService))
 	routes.QuizRoutes(quizzesGroup, quizHandler, quizExportHandler)
 
 	// Responses from AI service layer
@@ -142,7 +143,7 @@ func main() {
 	routes.ServiceRoutes(serviceGroup, serviceHandler)
 
 	adminGroup := apiV1.Group("/admin")
-	adminGroup.Use(middleware.AuthMiddleware(), middleware.AdminMiddleware(userService))
+	adminGroup.Use(middleware.AuthMiddleware(userService), middleware.AdminMiddleware(userService))
 	routes.AdminRoutes(adminGroup, adminHandler)
 
 	r.Run(":8080")

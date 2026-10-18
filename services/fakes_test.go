@@ -50,6 +50,16 @@ func (r *fakeDocumentsRepo) GetByID(_ context.Context, id string) (*models.Docum
 	return doc, nil
 }
 
+func (r *fakeDocumentsRepo) GetByStatus(_ context.Context, status models.DocumentStatus) ([]*models.Document, error) {
+	var out []*models.Document
+	for _, d := range r.docs {
+		if d.Status == status {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
 func (r *fakeDocumentsRepo) GetByUserID(_ context.Context, userID string) ([]*models.Document, error) {
 	var out []*models.Document
 	for _, d := range r.docs {
@@ -105,6 +115,8 @@ func (r *fakeDocumentContentRepo) DeleteInTx(_ context.Context, _ bun.Tx, id str
 type fakeCitationRepo struct {
 	batches   [][]*models.SourceCitation
 	createErr error
+	traces    []string
+	traceErr  error
 }
 
 func (r *fakeCitationRepo) CreateBatch(_ context.Context, s []*models.SourceCitation) error {
@@ -126,6 +138,14 @@ func (r *fakeCitationRepo) GetByMessageID(_ context.Context, messageID string) (
 
 func (r *fakeCitationRepo) GetDocumentUsageStats(_ context.Context) ([]map[string]interface{}, error) {
 	return nil, errors.New("not used in these tests")
+}
+
+func (r *fakeCitationRepo) SetAssistantTrace(_ context.Context, messageID string, trace []byte) error {
+	if r.traceErr != nil {
+		return r.traceErr
+	}
+	r.traces = append(r.traces, string(trace))
+	return nil
 }
 
 // last returns the most recently created batch.

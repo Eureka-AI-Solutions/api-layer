@@ -13,10 +13,11 @@ type AnswerControlOption struct {
 
 var RetrievalFocusOptions = []AnswerControlOption{
 	{"auto", "Auto", "Let the system pick based on your question."},
-	{"pinpoint", "Pinpoint a fact", "One specific definition, date, number, or name from a document."},
-	{"conceptual", "Explain a concept", "How or why something works — ideas spread across sections."},
+	{"pinpoint", "Pinpoint a fact", "One specific definition or statement, matched by meaning."},
+	{"exact", "Exact terms + meaning", "Names, numbers, codes or exact phrases: keyword and meaning search combined."},
+	{"conceptual", "Explain a concept", "How or why something works - ideas spread across sections."},
 	{"compare", "Compare & connect", "Weighing two topics, or combining facts across documents."},
-	{"summary", "Whole document", "What a document is about overall — its purpose, main points."},
+	{"summary", "Whole document", "What a document is about overall - its purpose, main points."},
 	{"web", "Search the web", "Something outside your uploaded material."},
 }
 

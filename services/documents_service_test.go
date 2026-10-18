@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dimmig/api/models"
+	"github.com/dimmig/api/models/requests"
 	"github.com/google/uuid"
 )
 
@@ -63,8 +64,8 @@ func TestGetDocumentContentRefusesAnotherUsersDocument(t *testing.T) {
 
 	got, err := svc.GetDocumentContent(context.Background(), documentStr, strangerID)
 
-	if !errors.Is(err, ErrDocumentForbidden) {
-		t.Fatalf("want ErrDocumentForbidden, got %v", err)
+	if !errors.Is(err, ErrDocumentNotFound) {
+		t.Fatalf("want ErrDocumentNotFound, got %v", err)
 	}
 	if got != nil {
 		t.Error("no content may be returned when ownership fails")
@@ -152,5 +153,73 @@ func TestSaveDocumentContentRejectsMalformedID(t *testing.T) {
 	}
 	if len(contents.upserts) != 0 {
 		t.Error("nothing should be written for a malformed id")
+	}
+}
+
+func TestOwnedDocumentOperationsHideOtherUsersAndMissingDocuments(t *testing.T) {
+	missing := uuid.NewString()
+	ops := map[string]func(svc *DocumentsService, id string, user uuid.UUID) error{
+		"content": func(svc *DocumentsService, id string, user uuid.UUID) error {
+			_, err := svc.GetDocumentContent(context.Background(), id, user)
+			return err
+		},
+		"details": func(svc *DocumentsService, id string, user uuid.UUID) error {
+			_, err := svc.GetOwnedDocumentDetails(context.Background(), id, user)
+			return err
+		},
+		"signed url": func(svc *DocumentsService, id string, user uuid.UUID) error {
+			_, err := svc.GetDocumentSignedURL(context.Background(), id, user)
+			return err
+		},
+		"rename": func(svc *DocumentsService, id string, user uuid.UUID) error {
+			return svc.UpdateDocument(context.Background(), id, user, &requests.UpdateDocumentRequest{Name: "hijacked"})
+		},
+		"retry": func(svc *DocumentsService, id string, user uuid.UUID) error {
+			return svc.TriggerDocumentProcessing(context.Background(), id, user)
+		},
+		"delete": func(svc *DocumentsService, id string, user uuid.UUID) error {
+			return svc.DeleteDocument(context.Background(), id, user)
+		},
+	}
+
+	for name, op := range ops {
+		t.Run(name, func(t *testing.T) {
+			docs := newFakeDocumentsRepo(ownedDocument())
+			svc := serviceWithContent(docs, newFakeDocumentContentRepo())
+
+			for label, id := range map[string]string{"other user": documentStr, "nonexistent": missing, "malformed": "not-a-uuid"} {
+				user := strangerID
+				if label != "other user" {
+					user = ownerID
+				}
+				if err := op(svc, id, user); !errors.Is(err, ErrDocumentNotFound) {
+					t.Errorf("%s: want ErrDocumentNotFound, got %v", label, err)
+				}
+			}
+
+			if len(docs.updated) != 0 || len(docs.deletedIDs) != 0 {
+				t.Error("a rejected operation must not modify the document")
+			}
+			if docs.docs[documentStr].Name != "Book.pdf" {
+				t.Error("document was modified by a non-owner")
+			}
+		})
+	}
+}
+
+func TestUpdateDocumentRenamesForTheOwner(t *testing.T) {
+	docs := newFakeDocumentsRepo(ownedDocument())
+	svc := serviceWithContent(docs, newFakeDocumentContentRepo())
+
+	if err := svc.UpdateDocument(context.Background(), documentStr, ownerID, &requests.UpdateDocumentRequest{Name: "Renamed.pdf"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if docs.docs[documentStr].Name != "Renamed.pdf" {
+		t.Errorf("want the document renamed, got %q", docs.docs[documentStr].Name)
+	}
+
+	got, err := svc.GetOwnedDocumentDetails(context.Background(), documentStr, ownerID)
+	if err != nil || got.ID != documentID {
+		t.Errorf("owner details: got %v, err %v", got, err)
 	}
 }

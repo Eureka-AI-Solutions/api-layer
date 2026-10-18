@@ -78,7 +78,7 @@ func renderQuizPDF(q *models.Quiz, docNames map[uuid.UUID]string, variant string
 		writeVariant(false, true)
 		pdf.AddPage()
 		pdf.SetFont(pdfFont, "B", 14)
-		pdf.CellFormat(0, 10, "— Answer key —", "", 1, "C", false, 0, "")
+		pdf.CellFormat(0, 10, "Answer key", "", 1, "C", false, 0, "")
 		pdf.Ln(4)
 		writeVariant(true, false)
 	}
@@ -107,7 +107,7 @@ func writeQuizHeader(pdf *fpdf.Fpdf, q *models.Quiz, docNames map[uuid.UUID]stri
 
 	pdf.SetFont(pdfFont, "", pdfMetaPt)
 	pdf.SetTextColor(90, 90, 90)
-	meta := fmt.Sprintf("Sources: %s   •   Difficulty: %s   •   Questions: %d   •   Exported: %s",
+	meta := fmt.Sprintf("Sources: %s   |   Difficulty: %s   |   Questions: %d   |   Exported: %s",
 		quizSourceList(q, docNames), capitalize(q.Difficulty), len(q.Questions), exportDate)
 	pdf.MultiCell(0, 5, meta, "", "L", false)
 	pdf.SetTextColor(0, 0, 0)
@@ -132,7 +132,7 @@ func writeQuizQuestion(pdf *fpdf.Fpdf, n int, q *models.QuizQuestion, docNames m
 		}
 		line := fmt.Sprintf("%s) %s", optionLetter(i), opt)
 		if correct {
-			line += "  ✓"
+			line += "  (correct)"
 		}
 		pdf.MultiCell(0, pdfBodyLineMM, line, "", "L", false)
 		if correct {
@@ -163,7 +163,7 @@ func quizSourceList(q *models.Quiz, docNames map[uuid.UUID]string) string {
 		}
 	}
 	if len(names) == 0 {
-		return "—"
+		return "-"
 	}
 	return strings.Join(names, ", ")
 }
@@ -177,7 +177,7 @@ func quizSourceLine(q *models.QuizQuestion, docNames map[uuid.UUID]string) strin
 		return ""
 	}
 	if q.SourceStartChar != q.SourceEndChar {
-		return fmt.Sprintf("Source: %s (chars %d–%d)", name, q.SourceStartChar, q.SourceEndChar)
+		return fmt.Sprintf("Source: %s (chars %d-%d)", name, q.SourceStartChar, q.SourceEndChar)
 	}
 	return "Source: " + name
 }
@@ -191,7 +191,7 @@ func optionLetter(i int) string {
 
 func capitalize(s string) string {
 	if s == "" {
-		return "—"
+		return "-"
 	}
 	r := []rune(s)
 	return strings.ToUpper(string(r[0])) + string(r[1:])

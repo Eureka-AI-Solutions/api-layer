@@ -3,16 +3,22 @@ package services
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	"github.com/dimmig/api/clients/rabbitmq_client"
 	"github.com/dimmig/api/models"
 	"github.com/dimmig/api/models/requests"
 	"github.com/dimmig/api/models/responses"
 	"github.com/dimmig/api/repo/repo_interfaces"
-	"github.com/dimmig/api/services/service_interfaces"
 	"github.com/google/uuid"
 	"github.com/uptrace/bun"
 )
+
+var ErrChatMessageInvalid = errors.New("invalid chat message")
+
+type documentOwnership interface {
+	GetOwnedDocumentDetails(ctx context.Context, documentID string, userID uuid.UUID) (*models.Document, error)
+}
 
 type ChatMessageService struct {
 	db                     *bun.DB
@@ -20,7 +26,7 @@ type ChatMessageService struct {
 	chatSessionRepo        repo_interfaces.ChatSessionInterface
 	sourceCitationRepo     repo_interfaces.SourceCitationInterface
 	messageDocumentRelRepo repo_interfaces.MessageDocumentRelInterface
-	documentsService       service_interfaces.DocumentServiceInterface
+	documentsService       documentOwnership
 	rabbitMQClient         messagePublisher
 }
 
@@ -29,7 +35,7 @@ func NewChatMessageService(
 	chatMessageRepo repo_interfaces.ChatMessageInterface,
 	chatSessionRepo repo_interfaces.ChatSessionInterface,
 	sourceCitationRepo repo_interfaces.SourceCitationInterface,
-	documentsService service_interfaces.DocumentServiceInterface,
+	documentsService documentOwnership,
 	messageDocumentRelRepo repo_interfaces.MessageDocumentRelInterface,
 	rabbitMQClient messagePublisher,
 ) *ChatMessageService {
@@ -42,6 +48,32 @@ func NewChatMessageService(
 		messageDocumentRelRepo: messageDocumentRelRepo,
 		db:                     db,
 	}
+}
+
+// CreateUserChatMessage checks ownership of the session and every attached document before storing or publishing.
+func (s *ChatMessageService) CreateUserChatMessage(ctx context.Context, userID string, chatMessage *requests.AddChatMessageRequest) (*responses.AddChatMessageResponse, error) {
+	callerID, err := uuid.Parse(userID)
+	if err != nil {
+		return nil, ErrChatMessageInvalid
+	}
+	chatMessage.UserID = userID
+
+	if chatMessage.SessionID != "" {
+		if _, err := loadOwnedSession(ctx, s.chatSessionRepo, chatMessage.SessionID, userID); err != nil {
+			return nil, err
+		}
+	}
+
+	for _, docID := range chatMessage.DocumentIDs {
+		if docID == nil {
+			continue
+		}
+		if _, err := s.documentsService.GetOwnedDocumentDetails(ctx, docID.String(), callerID); err != nil {
+			return nil, err
+		}
+	}
+
+	return s.CreateChatMessage(ctx, chatMessage)
 }
 
 func (s *ChatMessageService) CreateChatMessage(ctx context.Context, chatMessage *requests.AddChatMessageRequest) (*responses.AddChatMessageResponse, error) {
@@ -69,6 +101,11 @@ func (s *ChatMessageService) CreateChatMessage(ctx context.Context, chatMessage 
 		return nil, err
 	}
 
+	var settings models.RetrievalSettings
+	if chatMessage.RetrievalSettings != nil {
+		settings = *chatMessage.RetrievalSettings
+	}
+
 	message := &models.Message{
 		ID:             uuid.New(),
 		SessionID:      sessionID,
@@ -76,6 +113,8 @@ func (s *ChatMessageService) CreateChatMessage(ctx context.Context, chatMessage 
 		Content:        chatMessage.Content,
 		RetrievalFocus: models.NormalizeRetrievalFocus(chatMessage.RetrievalFocus),
 		AnswerStyle:    models.NormalizeAnswerStyle(chatMessage.AnswerStyle),
+
+		RetrievalSettings: settings,
 	}
 
 	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
@@ -137,6 +176,14 @@ func (s *ChatMessageService) CreateChatMessage(ctx context.Context, chatMessage 
 			// Raw request values: the worker resolves the answer_style / socratic_mode precedence.
 			RetrievalFocus: chatMessage.RetrievalFocus,
 			AnswerStyle:    chatMessage.AnswerStyle,
+			RetrievalSettings: rabbitmq_client.RetrievalSettingsEvent{
+				Candidates:      settings.Candidates,
+				TopN:            settings.TopN,
+				Rerank:          settings.Rerank,
+				RelevanceCheck:  settings.RelevanceCheck,
+				Temperature:     settings.Temperature,
+				GenerationModel: settings.GenerationModel,
+			},
 		})
 		if err != nil {
 			return nil, err
@@ -149,8 +196,13 @@ func (s *ChatMessageService) CreateChatMessage(ctx context.Context, chatMessage 
 	}, nil
 }
 
-func (s *ChatMessageService) GetMessagesByChatSessionID(ctx context.Context, chatSessionID string) ([]*models.Message, error) {
-	messages, err := s.chatMessageRepo.GetByChatSessionID(ctx, chatSessionID)
+func (s *ChatMessageService) GetMessagesByChatSessionID(ctx context.Context, chatSessionID, userID string) ([]*models.Message, error) {
+	session, err := loadOwnedSession(ctx, s.chatSessionRepo, chatSessionID, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	messages, err := s.chatMessageRepo.GetByChatSessionID(ctx, session.ID.String())
 	if err != nil {
 		return nil, err
 	}

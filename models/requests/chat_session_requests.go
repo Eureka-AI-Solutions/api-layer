@@ -1,6 +1,8 @@
 package requests
 
 import (
+	"encoding/json"
+
 	"github.com/dimmig/api/models"
 	"github.com/google/uuid"
 )
@@ -23,6 +25,8 @@ type AddChatMessageRequest struct {
 
 	RetrievalFocus string `json:"retrievalFocus"` // "" means the default ("auto")
 	AnswerStyle    string `json:"answerStyle"`    // "" means the default; precedence with socraticMode is resolved by the worker
+
+	RetrievalSettings *models.RetrievalSettings `json:"retrievalSettings"`
 }
 
 type UpdateChatSessionModeRequest struct {
@@ -61,6 +65,7 @@ type CitationPayload struct {
 type CreateCitationsRequest struct {
 	MessageID string            `json:"message_id" binding:"required"`
 	Citations []CitationPayload `json:"citations" binding:"required"`
+	Trace     json.RawMessage   `json:"trace"`
 }
 
 type UpdateDocumentStatusRequest struct {

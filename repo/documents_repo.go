@@ -62,6 +62,18 @@ func (r *DocumentsRepo) GetByUserID(ctx context.Context, userID string) ([]*mode
 	return documents, nil
 }
 
+func (r *DocumentsRepo) GetByStatus(ctx context.Context, status models.DocumentStatus) ([]*models.Document, error) {
+	var documents []*models.Document
+	err := r.db.NewSelect().
+		Model(&documents).
+		Where("status = ?", status).
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return documents, nil
+}
+
 func (r *DocumentsRepo) DeleteInTx(ctx context.Context, tx bun.Tx, id string) error {
 	_, err := tx.NewDelete().
 		Model((*models.Document)(nil)).

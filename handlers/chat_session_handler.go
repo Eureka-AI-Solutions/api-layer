@@ -11,6 +11,7 @@ import (
 	"github.com/dimmig/api/services"
 	"github.com/dimmig/api/services/service_interfaces"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 type ChatSessionHandler struct {
@@ -26,6 +27,14 @@ func NewChatSessionHandler(
 		chatSessionService: chatSessionService,
 		chatMessageService: chatMessageService,
 	}
+}
+
+func writeChatSessionError(g *gin.Context, err error, message string) {
+	if errors.Is(err, services.ErrChatSessionNotFound) {
+		g.JSON(404, gin.H{"error": "chat session not found"})
+		return
+	}
+	g.JSON(500, gin.H{"error": message})
 }
 
 func (h *ChatSessionHandler) Create(g *gin.Context) {
@@ -56,15 +65,21 @@ func (h *ChatSessionHandler) Create(g *gin.Context) {
 }
 
 func (h *ChatSessionHandler) Get(g *gin.Context) {
+	userIDCtx := g.GetString("user_id")
+	if userIDCtx == "" {
+		g.JSON(401, gin.H{"error": "missing user id"})
+		return
+	}
+
 	chatSessionID := g.Param("chat_session_id")
 	if chatSessionID == "" {
 		g.JSON(400, gin.H{"error": "chat session id is required"})
 		return
 	}
 
-	chatSession, err := h.chatSessionService.GetChatSession(g.Request.Context(), chatSessionID)
+	chatSession, err := h.chatSessionService.GetOwnedChatSession(g.Request.Context(), chatSessionID, userIDCtx)
 	if err != nil {
-		g.JSON(500, gin.H{"error": "failed to get chat session"})
+		writeChatSessionError(g, err, "failed to get chat session")
 		return
 	}
 
@@ -72,15 +87,21 @@ func (h *ChatSessionHandler) Get(g *gin.Context) {
 }
 
 func (h *ChatSessionHandler) Delete(g *gin.Context) {
+	userIDCtx := g.GetString("user_id")
+	if userIDCtx == "" {
+		g.JSON(401, gin.H{"error": "missing user id"})
+		return
+	}
+
 	chatSessionID := g.Param("chat_session_id")
 	if chatSessionID == "" {
 		g.JSON(400, gin.H{"error": "chat session id is required"})
 		return
 	}
 
-	err := h.chatSessionService.DeleteChatSessionAndMessages(g.Request.Context(), chatSessionID)
+	err := h.chatSessionService.DeleteChatSessionAndMessages(g.Request.Context(), chatSessionID, userIDCtx)
 	if err != nil {
-		g.JSON(500, gin.H{"error": "failed to delete chat session"})
+		writeChatSessionError(g, err, "failed to delete chat session")
 		return
 	}
 
@@ -108,14 +129,7 @@ func (h *ChatSessionHandler) UpdateMode(g *gin.Context) {
 
 	err := h.chatSessionService.SetSocraticMode(g.Request.Context(), chatSessionID, userIDCtx, payload.SocraticMode)
 	if err != nil {
-		switch {
-		case errors.Is(err, services.ErrChatSessionForbidden):
-			g.JSON(403, gin.H{"error": "chat session does not belong to user"})
-		case errors.Is(err, services.ErrChatSessionNotFound):
-			g.JSON(404, gin.H{"error": "chat session not found"})
-		default:
-			g.JSON(500, gin.H{"error": "failed to update chat mode"})
-		}
+		writeChatSessionError(g, err, "failed to update chat mode")
 		return
 	}
 
@@ -157,14 +171,28 @@ func (h *ChatSessionHandler) AddMessage(g *gin.Context) {
 		return
 	}
 
+	if err := payload.RetrievalSettings.Validate(); err != nil {
+		g.JSON(400, gin.H{"error": "invalid answer controls"})
+		return
+	}
+
 	if payload.UserID != userIDCtx && service != "ai-layer" {
 		g.JSON(403, gin.H{"error": "user id mismatch"})
 		return
 	}
 
-	response, err := h.chatMessageService.CreateChatMessage(g.Request.Context(), &payload)
+	payload.Sender = models.SenderUser
+
+	response, err := h.chatMessageService.CreateUserChatMessage(g.Request.Context(), userIDCtx, &payload)
 	if err != nil {
-		g.JSON(500, gin.H{"error": "failed to add message to chat session"})
+		switch {
+		case errors.Is(err, services.ErrChatSessionNotFound), errors.Is(err, services.ErrDocumentNotFound):
+			g.JSON(404, gin.H{"error": "chat session or document not found"})
+		case errors.Is(err, services.ErrChatMessageInvalid):
+			g.JSON(400, gin.H{"error": "invalid request payload"})
+		default:
+			g.JSON(500, gin.H{"error": "failed to add message to chat session"})
+		}
 		return
 	}
 
@@ -175,23 +203,50 @@ func (h *ChatSessionHandler) AnswerControls(g *gin.Context) {
 	g.JSON(200, gin.H{
 		"retrievalFocus": models.RetrievalFocusOptions,
 		"answerStyle":    models.AnswerStyleOptions,
+		"retrievalSettings": gin.H{
+			"candidates":  gin.H{"min": models.MinCandidates, "max": models.MaxCandidates},
+			"topN":        gin.H{"min": models.MinTopN, "max": models.MaxTopN},
+			"temperature": gin.H{"min": models.MinTemp, "max": models.MaxTemp},
+		},
+		"generationModels": models.GenerationModelOptions(),
 	})
 }
 
 func (h *ChatSessionHandler) ListMessages(g *gin.Context) {
+	userIDCtx := g.GetString("user_id")
+	if userIDCtx == "" {
+		g.JSON(401, gin.H{"error": "missing user id"})
+		return
+	}
+
 	chatSessionID := g.Param("chat_session_id")
 	if chatSessionID == "" {
 		g.JSON(400, gin.H{"error": "chat session id is required"})
 		return
 	}
 
-	messages, err := h.chatMessageService.GetMessagesByChatSessionID(g.Request.Context(), chatSessionID)
+	messages, err := h.chatMessageService.GetMessagesByChatSessionID(g.Request.Context(), chatSessionID, userIDCtx)
 	if err != nil {
-		g.JSON(500, gin.H{"error": "failed to list messages"})
+		writeChatSessionError(g, err, "failed to list messages")
 		return
 	}
 
 	g.JSON(200, messages)
+}
+
+func (h *ChatSessionHandler) PendingMessage(g *gin.Context) {
+	userIDCtx := g.GetString("user_id")
+	if userIDCtx == "" {
+		g.JSON(401, gin.H{"error": "missing user id"})
+		return
+	}
+	sessionID := g.Param("chat_session_id")
+	if _, err := h.chatSessionService.GetOwnedChatSession(g.Request.Context(), sessionID, userIDCtx); err != nil {
+		writeChatSessionError(g, err, "failed to get chat session")
+		return
+	}
+	messageID, _ := sse.Manager.PendingMessage(sessionID)
+	g.JSON(200, gin.H{"messageId": messageID})
 }
 
 func (h *ChatSessionHandler) StreamChatResponse(g *gin.Context) {
@@ -209,9 +264,14 @@ func (h *ChatSessionHandler) StreamChatResponse(g *gin.Context) {
 		return
 	}
 
-	session, err := h.chatSessionService.GetChatSession(g.Request.Context(), sessionID)
-	if err != nil || session.UserID.String() != userIDCtx {
-		g.JSON(403, gin.H{"error": "unauthorized"})
+	session, err := h.chatSessionService.GetOwnedChatSession(g.Request.Context(), sessionID, userIDCtx)
+	if err != nil {
+		writeChatSessionError(g, err, "failed to get chat session")
+		return
+	}
+
+	if !sessionHasMessage(session, messageID) {
+		g.JSON(404, gin.H{"error": "message not found"})
 		return
 	}
 
@@ -222,7 +282,7 @@ func (h *ChatSessionHandler) StreamChatResponse(g *gin.Context) {
 
 	chunkChan := make(chan sse.StreamMessage, 10)
 
-	sse.Manager.AddConnection(messageID, chunkChan)
+	replay := sse.Manager.AddConnectionWithReplay(messageID, chunkChan)
 
 	defer func() {
 		sse.Manager.RemoveConnection(messageID, chunkChan)
@@ -233,6 +293,12 @@ func (h *ChatSessionHandler) StreamChatResponse(g *gin.Context) {
 
 	g.SSEvent("connected", messageID)
 	g.Writer.Flush()
+
+	for _, msg := range replay {
+		if writeStreamMessage(g, msg) {
+			return
+		}
+	}
 
 	// Timeout: if no message arrives for 3 minutes, close with error
 	timeout := time.NewTimer(3 * time.Minute)
@@ -250,25 +316,7 @@ func (h *ChatSessionHandler) StreamChatResponse(g *gin.Context) {
 			}
 			timeout.Reset(3 * time.Minute)
 
-			switch msg.Type {
-			case "chunk":
-				chunkJSON, _ := json.Marshal(msg.Content)
-				g.SSEvent("message", chunkJSON)
-				g.Writer.Flush()
-
-			case "step":
-				g.SSEvent("step", msg.Content)
-				g.Writer.Flush()
-
-			case "done":
-				chunkJSON, _ := json.Marshal(msg.Content)
-				g.SSEvent("done", chunkJSON)
-				g.Writer.Flush()
-				return
-
-			case "error":
-				g.SSEvent("error", msg.Content)
-				g.Writer.Flush()
+			if writeStreamMessage(g, msg) {
 				return
 			}
 		case <-timeout.C:
@@ -281,8 +329,51 @@ func (h *ChatSessionHandler) StreamChatResponse(g *gin.Context) {
 	}
 }
 
+// writeStreamMessage emits one SSE event; it reports true when the stream is finished.
+func writeStreamMessage(g *gin.Context, msg sse.StreamMessage) bool {
+	switch msg.Type {
+	case "chunk":
+		chunkJSON, _ := json.Marshal(msg.Content)
+		g.SSEvent("message", chunkJSON)
+	case "step":
+		g.SSEvent("step", msg.Content)
+	case "done":
+		chunkJSON, _ := json.Marshal(msg.Content)
+		g.SSEvent("done", chunkJSON)
+	case "error":
+		g.SSEvent("error", msg.Content)
+	default:
+		return false
+	}
+	g.Writer.Flush()
+	return msg.Type == "done" || msg.Type == "error"
+}
+
+func sessionHasMessage(session *models.ChatSession, messageID string) bool {
+	id, err := uuid.Parse(messageID)
+	if err != nil {
+		return false
+	}
+	for _, m := range session.Messages {
+		if m.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
 func (h *ChatSessionHandler) StreamTitleUpdates(g *gin.Context) {
+	userIDCtx := g.GetString("user_id")
+	if userIDCtx == "" {
+		g.JSON(401, gin.H{"error": "missing user id"})
+		return
+	}
+
 	sessionID := g.Param("chat_session_id")
+	if _, err := h.chatSessionService.GetOwnedChatSession(g.Request.Context(), sessionID, userIDCtx); err != nil {
+		writeChatSessionError(g, err, "failed to get chat session")
+		return
+	}
 
 	g.Header("Content-Type", "text/event-stream")
 	g.Header("Cache-Control", "no-cache")

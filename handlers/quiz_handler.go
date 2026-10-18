@@ -229,8 +229,6 @@ func nilableUUID(id uuid.UUID) string {
 
 func writeQuizError(g *gin.Context, err error) {
 	switch {
-	case errors.Is(err, services.ErrQuizForbidden), errors.Is(err, services.ErrQuizDocumentForbidden):
-		g.JSON(403, gin.H{"error": err.Error()})
 	case errors.Is(err, services.ErrQuizNotFound), errors.Is(err, services.ErrQuizDocumentNotFound):
 		g.JSON(404, gin.H{"error": err.Error()})
 	case errors.Is(err, services.ErrQuizValidation),

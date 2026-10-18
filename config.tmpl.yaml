@@ -24,6 +24,9 @@ GCS_BUCKET_NAME:
 GCS_SIGNED_URL_EXPIRY:
 GCS_SERVICE_EMAIL:
 
+# OpenRouter model ids a user may pick per message, comma-separated; must match ai-layer LLM_GENERATION_CHOICES
+GENERATION_MODELS:
+
 #RABBIT MQ
 RABBITMQ_URL:
 RABBITMQ_EXCHANGE:

@@ -47,7 +47,7 @@ func (um *UniversalMigrator) RegisterCustomType(goType reflect.Type, sqlType str
 
 // MigrateService is a convenience function for services
 func MigrateService(ctx context.Context, db *bun.DB, serviceName string, models ...interface{}) error {
-	log.Printf("🚀 Running database migrations for %s...\n", serviceName)
+	log.Printf("Running database migrations for %s...\n", serviceName)
 
 	migrator := NewUniversalMigrator(db)
 

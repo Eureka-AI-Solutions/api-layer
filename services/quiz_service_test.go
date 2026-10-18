@@ -75,7 +75,7 @@ func TestCreateQuizValidation(t *testing.T) {
 		{"unknown difficulty", &requests.CreateQuizRequest{DocumentIDs: []string{readyD.ID.String()}, NumQuestions: 5, Difficulty: "brutal"}, ErrQuizValidation},
 		{"no documents", &requests.CreateQuizRequest{DocumentIDs: []string{}, NumQuestions: 5}, ErrQuizValidation},
 		{"missing document", &requests.CreateQuizRequest{DocumentIDs: []string{uuid.New().String()}, NumQuestions: 5}, ErrQuizDocumentNotFound},
-		{"not owned", &requests.CreateQuizRequest{DocumentIDs: []string{foreignD.ID.String()}, NumQuestions: 5}, ErrQuizDocumentForbidden},
+		{"not owned", &requests.CreateQuizRequest{DocumentIDs: []string{foreignD.ID.String()}, NumQuestions: 5}, ErrQuizDocumentNotFound},
 		{"not ready", &requests.CreateQuizRequest{DocumentIDs: []string{pendingD.ID.String()}, NumQuestions: 5}, ErrQuizDocumentNotReady},
 	}
 
@@ -128,8 +128,8 @@ func TestSubmitQuizErrors(t *testing.T) {
 	svc, qr, qqr, _ := newQuizService(newFakeDocumentsRepo(), &fakePublisher{})
 	quiz := seedReadyQuiz(t, svc, qr, qqr, owner)
 
-	if _, err := svc.Submit(context.Background(), quiz.ID.String(), uuid.New().String(), []int{1, 2, 3}); !errors.Is(err, ErrQuizForbidden) {
-		t.Errorf("non-owner: want ErrQuizForbidden, got %v", err)
+	if _, err := svc.Submit(context.Background(), quiz.ID.String(), uuid.New().String(), []int{1, 2, 3}); !errors.Is(err, ErrQuizNotFound) {
+		t.Errorf("non-owner: want ErrQuizNotFound, got %v", err)
 	}
 	if _, err := svc.Submit(context.Background(), quiz.ID.String(), owner.String(), []int{1, 2}); !errors.Is(err, ErrQuizAnswerCount) {
 		t.Errorf("wrong length: want ErrQuizAnswerCount, got %v", err)
@@ -163,8 +163,8 @@ func TestGetQuizAttemptFlag(t *testing.T) {
 		t.Error("post-submit: want hasAttempt true")
 	}
 
-	if _, _, err := svc.Get(context.Background(), quiz.ID.String(), uuid.New().String()); !errors.Is(err, ErrQuizForbidden) {
-		t.Errorf("non-owner: want ErrQuizForbidden, got %v", err)
+	if _, _, err := svc.Get(context.Background(), quiz.ID.String(), uuid.New().String()); !errors.Is(err, ErrQuizNotFound) {
+		t.Errorf("non-owner: want ErrQuizNotFound, got %v", err)
 	}
 }
 
@@ -237,13 +237,42 @@ func TestDeleteQuizOwnerOnly(t *testing.T) {
 	quiz := &models.Quiz{ID: uuid.New(), UserID: owner, Status: models.QuizStatusReady}
 	qr.quizzes[quiz.ID.String()] = quiz
 
-	if err := svc.Delete(context.Background(), quiz.ID.String(), uuid.New().String()); !errors.Is(err, ErrQuizForbidden) {
-		t.Fatalf("want ErrQuizForbidden, got %v", err)
+	if err := svc.Delete(context.Background(), quiz.ID.String(), uuid.New().String()); !errors.Is(err, ErrQuizNotFound) {
+		t.Fatalf("want ErrQuizNotFound, got %v", err)
 	}
 	if err := svc.Delete(context.Background(), quiz.ID.String(), owner.String()); err != nil {
 		t.Fatalf("owner delete: %v", err)
 	}
 	if _, ok := qr.quizzes[quiz.ID.String()]; ok {
 		t.Error("quiz was not deleted")
+	}
+}
+
+func TestQuizOperationsHideOtherUsersAndMalformedIDs(t *testing.T) {
+	owner := uuid.New()
+	svc, qr, qqr, _ := newQuizService(newFakeDocumentsRepo(), &fakePublisher{})
+	quiz := seedReadyQuiz(t, svc, qr, qqr, owner)
+	ctx := context.Background()
+
+	for name, tt := range map[string]struct{ id, user string }{
+		"other user":  {quiz.ID.String(), uuid.NewString()},
+		"nonexistent": {uuid.NewString(), owner.String()},
+		"malformed":   {"not-a-uuid", owner.String()},
+	} {
+		if _, _, err := svc.Get(ctx, tt.id, tt.user); !errors.Is(err, ErrQuizNotFound) {
+			t.Errorf("get %s: got %v", name, err)
+		}
+		if _, err := svc.Submit(ctx, tt.id, tt.user, []int{1, 2, 3}); !errors.Is(err, ErrQuizNotFound) {
+			t.Errorf("submit %s: got %v", name, err)
+		}
+		if _, err := svc.Attempts(ctx, tt.id, tt.user); !errors.Is(err, ErrQuizNotFound) {
+			t.Errorf("attempts %s: got %v", name, err)
+		}
+		if err := svc.Delete(ctx, tt.id, tt.user); !errors.Is(err, ErrQuizNotFound) {
+			t.Errorf("delete %s: got %v", name, err)
+		}
+	}
+	if len(qr.deleted) != 0 {
+		t.Error("a rejected delete must not remove the quiz")
 	}
 }
