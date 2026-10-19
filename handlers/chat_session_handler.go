@@ -299,6 +299,9 @@ func (h *ChatSessionHandler) StreamChatResponse(g *gin.Context) {
 			return
 		}
 	}
+	// Lets the client tell replayed steps from live ones.
+	g.SSEvent("replayed", "")
+	g.Writer.Flush()
 
 	// Timeout: if no message arrives for 3 minutes, close with error
 	timeout := time.NewTimer(3 * time.Minute)
