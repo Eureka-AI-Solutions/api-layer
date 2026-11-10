@@ -22,15 +22,19 @@ server {
 
     client_max_body_size 50m;
 
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $web_upstream http://web:80;
+    set $api_upstream http://api:8080;
+
     location / {
-        proxy_pass http://web:80;
+        proxy_pass $web_upstream;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
     location /api/ {
-        proxy_pass http://api:8080;
+        proxy_pass $api_upstream;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
