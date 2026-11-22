@@ -189,6 +189,7 @@ func (s *DocumentsService) TriggerDocumentProcessing(ctx context.Context, docume
 	})
 	if err != nil {
 		log.Err(err).Msg("Failed to publish document created event")
+		return err
 	}
 	return nil
 }
