@@ -15,13 +15,9 @@ type SourceCitation struct {
 	ConfidenceScore float64   `json:"confidenceScore" bun:"confidence_score"`
 	Position        int       `json:"position" bun:"position"`
 
-	// Anchors into the document's stored content; -1 when the chunk predates
-	// offset tracking, and the client then falls back to text matching. The
-	// defaults are required: ADD COLUMN ... NOT NULL needs a DEFAULT on a
-	// populated table.
 	ChunkID     string `json:"chunkId" bun:"chunk_id,default:''"`
-	StartChar   int    `json:"startChar" bun:"start_char,default:-1"`
-	EndChar     int    `json:"endChar" bun:"end_char,default:-1"`
+	StartChar   int    `json:"startChar" bun:"start_char,notnull"`
+	EndChar     int    `json:"endChar" bun:"end_char,notnull"`
 	Page        int    `json:"page" bun:"page,default:0"`
 	SectionPath string `json:"sectionPath" bun:"section_path,default:''"`
 }
