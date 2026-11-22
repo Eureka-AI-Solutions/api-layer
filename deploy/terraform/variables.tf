@@ -37,7 +37,7 @@ variable "github_org" {
 variable "deploy_repos" {
   description = "repos whose cd.yml may start the VM"
   type        = list(string)
-  default     = ["api", "ai", "web"]
+  default     = ["api-layer", "ai-layer", "web-dashboard"]
 }
 
 variable "duckdns_token" {
