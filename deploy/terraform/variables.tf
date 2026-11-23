@@ -34,10 +34,19 @@ variable "github_org" {
   default = "Eureka-AI-Solutions"
 }
 
+variable "github_org_id" {
+  type    = number
+  default = 245890860
+}
+
 variable "deploy_repos" {
-  description = "repos whose cd.yml may start the VM"
-  type        = list(string)
-  default     = ["api-layer", "ai-layer", "web-dashboard"]
+  description = "repos whose cd.yml may start the VM, name to immutable repo id"
+  type        = map(number)
+  default = {
+    "api-layer"     = 1467037443
+    "ai-layer"      = 1467040124
+    "web-dashboard" = 1467040244
+  }
 }
 
 variable "duckdns_token" {

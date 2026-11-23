@@ -38,10 +38,10 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   }
 }
 
-# only jobs running in the production environment of these repos
+# only jobs running in the production environment of these repos, matched by id so a recreated repo gets nothing
 resource "google_service_account_iam_member" "deployer_wif" {
-  for_each           = toset(var.deploy_repos)
+  for_each           = var.deploy_repos
   service_account_id = google_service_account.deployer.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/repo:${var.github_org}/${each.value}:environment:production"
+  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/repo:${var.github_org}@${var.github_org_id}/${each.key}@${each.value}:environment:production"
 }
