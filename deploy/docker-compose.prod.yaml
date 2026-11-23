@@ -40,7 +40,7 @@ services:
       - neo4j_data:/data
 
   api:
-    image: ghcr.io/eureka-ai-solutions/api:latest
+    image: ghcr.io/eureka-ai-solutions/api-layer:latest
     restart: unless-stopped
     env_file: ./api.env
     # The existing GCS service-account key, same one used in dev.
@@ -56,7 +56,7 @@ services:
     expose: ["8080"]
 
   ai:
-    image: ghcr.io/eureka-ai-solutions/ai:latest
+    image: ghcr.io/eureka-ai-solutions/ai-layer:latest
     restart: unless-stopped
     env_file: ./ai.env
     depends_on:
@@ -68,7 +68,7 @@ services:
     expose: ["8000"]
 
   web:
-    image: ghcr.io/eureka-ai-solutions/web:latest
+    image: ghcr.io/eureka-ai-solutions/web-dashboard:latest
     restart: unless-stopped
     expose: ["80"]
 
