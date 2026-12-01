@@ -34,6 +34,7 @@ func seedQuiz(t *testing.T, userID uuid.UUID, docIDs []uuid.UUID, status models.
 }
 
 func TestQuizRoundTrip(t *testing.T) {
+	//hello
 	clearQuiz(t)
 	ctx := context.Background()
 	user := seedUser(t, "quiz-rt@example.com")
