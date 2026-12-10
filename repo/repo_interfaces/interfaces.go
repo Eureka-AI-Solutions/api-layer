@@ -35,7 +35,7 @@ type ChatSessionInterface interface {
 	GetByID(ctx context.Context, id string) (*models.ChatSession, error)
 	Update(ctx context.Context, chat *models.ChatSession) error
 	DeleteInTx(ctx context.Context, tx bun.Tx, id string) error
-	GetByUserID(ctx context.Context, userID string) ([]*models.ChatSession, error)
+	GetByUserID(ctx context.Context, userID string, opts models.ChatSessionListOptions) ([]*models.ChatSession, error)
 }
 
 type ChatMessageInterface interface {

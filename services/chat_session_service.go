@@ -91,8 +91,8 @@ func (s *ChatSessionService) DeleteChatSessionAndMessages(ctx context.Context, i
 	})
 }
 
-func (s *ChatSessionService) ListChatSessionsByUserID(ctx context.Context, userID string) ([]*models.ChatSession, error) {
-	return s.chatSessionRepo.GetByUserID(ctx, userID)
+func (s *ChatSessionService) ListChatSessionsByUserID(ctx context.Context, userID string, opts models.ChatSessionListOptions) ([]*models.ChatSession, error) {
+	return s.chatSessionRepo.GetByUserID(ctx, userID, opts)
 }
 
 func (s *ChatSessionService) UpdateChatSessionTitle(ctx context.Context, id string, title string) error {

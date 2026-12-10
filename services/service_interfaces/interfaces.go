@@ -58,7 +58,7 @@ type ChatSessionServiceInterface interface {
 	GetChatSession(ctx context.Context, id string) (*models.ChatSession, error)
 	GetOwnedChatSession(ctx context.Context, id, userID string) (*models.ChatSession, error)
 	DeleteChatSessionAndMessages(ctx context.Context, id, userID string) error
-	ListChatSessionsByUserID(ctx context.Context, userID string) ([]*models.ChatSession, error)
+	ListChatSessionsByUserID(ctx context.Context, userID string, opts models.ChatSessionListOptions) ([]*models.ChatSession, error)
 	UpdateChatSessionTitle(ctx context.Context, id string, title string) error
 	SetSocraticMode(ctx context.Context, id, userID string, socratic bool) error
 }

@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/dimmig/api/internal/sse"
@@ -136,6 +137,38 @@ func (h *ChatSessionHandler) UpdateMode(g *gin.Context) {
 	g.JSON(200, gin.H{"status": "ok"})
 }
 
+const maxChatSessionPageSize = 100
+
+func parseChatSessionListOptions(g *gin.Context) (models.ChatSessionListOptions, error) {
+	opts := models.ChatSessionListOptions{Query: g.Query("q")}
+
+	if raw, ok := g.GetQuery("limit"); ok {
+		limit, err := strconv.Atoi(raw)
+		if err != nil {
+			return opts, errors.New("invalid limit")
+		}
+		opts.Limit = min(max(limit, 1), maxChatSessionPageSize)
+	}
+
+	if raw := g.Query("before"); raw != "" {
+		before, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil {
+			return opts, errors.New("invalid before")
+		}
+		opts.Before = &before
+	}
+
+	if raw := g.Query("beforeId"); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			return opts, errors.New("invalid beforeId")
+		}
+		opts.BeforeID = &id
+	}
+
+	return opts, nil
+}
+
 func (h *ChatSessionHandler) ListByUser(g *gin.Context) {
 	userIDCtx := g.GetString("user_id")
 	if userIDCtx == "" {
@@ -143,10 +176,19 @@ func (h *ChatSessionHandler) ListByUser(g *gin.Context) {
 		return
 	}
 
-	chatSessions, err := h.chatSessionService.ListChatSessionsByUserID(g.Request.Context(), userIDCtx)
+	opts, err := parseChatSessionListOptions(g)
+	if err != nil {
+		g.JSON(400, gin.H{"error": err.Error()})
+		return
+	}
+
+	chatSessions, err := h.chatSessionService.ListChatSessionsByUserID(g.Request.Context(), userIDCtx, opts)
 	if err != nil {
 		g.JSON(500, gin.H{"error": "failed to list chat sessions"})
 		return
+	}
+	if opts.Limit > 0 && chatSessions == nil {
+		chatSessions = []*models.ChatSession{}
 	}
 
 	g.JSON(200, chatSessions)

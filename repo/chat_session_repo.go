@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"strings"
 
 	"github.com/dimmig/api/models"
 	"github.com/uptrace/bun"
@@ -60,13 +61,28 @@ func (r *ChatSessionRepo) DeleteInTx(ctx context.Context, tx bun.Tx, id string) 
 	return nil
 }
 
-func (r *ChatSessionRepo) GetByUserID(ctx context.Context, userID string) ([]*models.ChatSession, error) {
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+func (r *ChatSessionRepo) GetByUserID(ctx context.Context, userID string, opts models.ChatSessionListOptions) ([]*models.ChatSession, error) {
 	var chats []*models.ChatSession
-	err := r.db.NewSelect().
+	q := r.db.NewSelect().
 		Model(&chats).
 		Where("user_id = ?", userID).
-		Order("created_at DESC").
-		Scan(ctx)
+		Order("created_at DESC", "id DESC")
+
+	if title := strings.TrimSpace(opts.Query); title != "" {
+		q = q.Where(`title ILIKE ? ESCAPE '\'`, "%"+likeEscaper.Replace(title)+"%")
+	}
+	if opts.Before != nil && opts.BeforeID != nil {
+		q = q.Where("(created_at, id) < (?, ?)", *opts.Before, *opts.BeforeID)
+	} else if opts.Before != nil {
+		q = q.Where("created_at < ?", *opts.Before)
+	}
+	if opts.Limit > 0 {
+		q = q.Limit(opts.Limit)
+	}
+
+	err := q.Scan(ctx)
 	if err != nil {
 		return nil, err
 	}

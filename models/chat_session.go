@@ -1,6 +1,10 @@
 package models
 
-import "github.com/google/uuid"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 type ChatSession struct {
 	Base
@@ -12,4 +16,11 @@ type ChatSession struct {
 	SocraticMode bool `json:"socraticMode" bun:"socratic_mode,notnull,default:false"`
 
 	Messages []Message `json:"messages" bun:"rel:has-many,join:id=session_id"`
+}
+
+type ChatSessionListOptions struct {
+	Limit    int
+	Before   *time.Time
+	BeforeID *uuid.UUID
+	Query    string
 }
